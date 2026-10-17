@@ -1,23 +1,23 @@
-import { Link } from 'react-router-dom';
-import { Compass, Home, GraduationCap, Briefcase } from 'lucide-react';
-import Button from '../components/Button';
+import { Link } from "react-router-dom";
+import { Compass, Home, GraduationCap, Briefcase } from "lucide-react";
+import Button from "../components/Button";
 
 export function NotFound() {
   return (
-    <div className="min-h-[80vh] flex flex-col items-center justify-center text-center px-4">
+    <div className="min-h-[80vh] flex flex-col items-center justify-center text-center px-4 bg-[#F5F7FB]">
       <div className="relative mb-6">
-        <div className="w-24 h-24 rounded-3xl bg-indigo-600/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mx-auto shadow-2xl">
+        <div className="w-24 h-24 rounded-3xl bg-[#011940] border border-[#0f2d5c] flex items-center justify-center text-[#FBB72E] mx-auto shadow-xl">
           <Compass className="w-12 h-12 animate-pulse" />
         </div>
-        <div className="absolute -bottom-2 -right-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300">
+        <div className="absolute -bottom-2 -right-2 px-3 py-1 rounded-full bg-[#FBB72E] text-[#181818] text-xs font-bold shadow-md">
           404
         </div>
       </div>
 
-      <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-2">
+      <h1 className="text-3xl sm:text-4xl font-extrabold text-[#011940] tracking-tight mb-2">
         Page Not Found
       </h1>
-      <p className="text-sm text-slate-400 max-w-md mx-auto mb-8 leading-relaxed">
+      <p className="text-sm text-[#64748B] max-w-md mx-auto mb-8 leading-relaxed">
         The route you are navigating to does not exist or has moved. Explore one of our main portals below:
       </p>
 
