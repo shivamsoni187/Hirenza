@@ -193,11 +193,66 @@ export const api = {
 
   // Matching & AI Analysis
   matching: {
-    async getMatchReport(jobId, candidateId) {
+    async getMatchReport(jobId = 'job_01', candidateId = 'usr_101') {
       const live = await request(`/matches/report?job_id=${jobId}&candidate_id=${candidateId}`);
       if (live) return live;
-      await simulateDelay(400);
-      return mockMatchReport;
+      await simulateDelay(350);
+
+      const job = mockJobs.find((j) => j.id === jobId) || mockJobs[0];
+
+      if (job.id === 'job_02') {
+        return {
+          jobId: job.id,
+          jobTitle: job.title,
+          company: job.company,
+          candidateName: mockCurrentUser.name,
+          matchScore: job.matchScore || 89,
+          breakdown: {
+            skillsMatch: 86,
+            experienceFit: 88,
+            educationCgpa: 94,
+            cultureAlignment: 90,
+          },
+          matchingKeywords: [
+            'Python', 'FastAPI', 'REST APIs', 'PostgreSQL', 'Git', 'Data Structures', 'Docker'
+          ],
+          missingKeywords: [
+            'PyTorch', 'LangChain', 'Vector DBs (Chroma/Pinecone)', 'Transformers'
+          ],
+          aiAnalysis: `${mockCurrentUser.name} demonstrates a robust engineering foundation (89% match) with strong Python and FastAPI microservices experience. Upskilling in deep learning pipelines (PyTorch) and vector indexing (Chroma/Pinecone) will elevate candidate readiness to top-tier percentile for NeuralMatrix Labs.`,
+        };
+      }
+
+      if (job.id === 'job_03') {
+        return {
+          jobId: job.id,
+          jobTitle: job.title,
+          company: job.company,
+          candidateName: mockCurrentUser.name,
+          matchScore: job.matchScore || 91,
+          breakdown: {
+            skillsMatch: 92,
+            experienceFit: 90,
+            educationCgpa: 94,
+            cultureAlignment: 89,
+          },
+          matchingKeywords: [
+            'React', 'JavaScript', 'PostgreSQL', 'Git', 'REST APIs', 'Tailwind CSS'
+          ],
+          missingKeywords: [
+            'TypeScript', 'Node.js', 'Redis Caching', 'AWS Cloud'
+          ],
+          aiAnalysis: `High immediate compatibility (91% match) for PulsePay Financial's growth team. Candidate showcases proven frontend architecture with modern React. Minor ramp-up in Redis distributed caching and AWS deployment pipelines will ensure rapid time-to-productivity in sprint cycles.`,
+        };
+      }
+
+      return {
+        ...mockMatchReport,
+        jobId: job.id,
+        jobTitle: job.title,
+        company: job.company,
+        candidateName: mockCurrentUser.name,
+      };
     },
   },
 
