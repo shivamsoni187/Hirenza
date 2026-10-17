@@ -1,24 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <linearGradient id="placeraGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="50%" stop-color="#7C3AED" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="placeraGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.8" />
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.8" />
+    <linearGradient id="placeraNavy" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#011940" />
+      <stop offset="100%" stop-color="#072658" />
     </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#4F46E5" flood-opacity="0.35" />
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#011940" flood-opacity="0.3" />
     </filter>
   </defs>
 
   <!-- Background rounded pill -->
-  <rect x="8" y="8" width="84" height="84" rx="22" fill="url(#placeraGradient)" filter="url(#shadow)" />
+  <rect x="8" y="8" width="84" height="84" rx="22" fill="url(#placeraNavy)" filter="url(#shadow)" />
 
-  <!-- Bridge Arch Structure -->
-  <path d="M26 64 C 26 44, 40 38, 50 38 C 60 38, 74 44, 74 64" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" fill="none" />
+  <!-- Bridge Arch Structure in Golden Yellow -->
+  <path d="M26 64 C 26 44, 40 38, 50 38 C 60 38, 74 44, 74 64" stroke="#FBB72E" stroke-width="5" stroke-linecap="round" fill="none" />
   
   <!-- Bridge Horizontal Roadway -->
   <path d="M22 64 L78 64" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
@@ -28,11 +23,11 @@
   <line x1="50" y1="38" x2="50" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
   <line x1="62" y1="46" x2="62" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
 
-  <!-- Placera Star / Spark at Bridge Apex -->
-  <circle cx="50" cy="28" r="5" fill="#FDE047" />
-  <path d="M50 20 L51.5 25.5 L57 27 L51.5 28.5 L50 34 L48.5 28.5 L43 27 L48.5 25.5 Z" fill="#FFFFFF" />
+  <!-- Placera Star / Spark at Bridge Apex in Golden Yellow -->
+  <circle cx="50" cy="28" r="5" fill="#FBB72E" />
+  <path d="M50 20 L51.5 25.5 L57 27 L51.5 28.5 L50 34 L48.5 28.5 L43 27 L48.5 25.5 Z" fill="#FBB72E" />
   
   <!-- Subtle Connection Nodes -->
-  <circle cx="26" cy="64" r="3.5" fill="#FFFFFF" />
-  <circle cx="74" cy="64" r="3.5" fill="#FFFFFF" />
+  <circle cx="26" cy="64" r="3.5" fill="#FBB72E" />
+  <circle cx="74" cy="64" r="3.5" fill="#FBB72E" />
 </svg>

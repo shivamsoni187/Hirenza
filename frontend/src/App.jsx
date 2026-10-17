@@ -24,7 +24,7 @@ import NotFound from './pages/NotFound';
 // Layout wrapper for Authenticated / Dashboard views
 function DashboardLayout({ currentRole, onRoleSwitch }) {
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col">
+    <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
       <Navbar currentRole={currentRole} onRoleSwitch={onRoleSwitch} />
       <div className="flex flex-1">
         <Sidebar role={currentRole} />
@@ -42,7 +42,7 @@ function PublicLayout({ currentRole, onRoleSwitch }) {
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col">
+    <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
       {!isAuthPage && <Navbar currentRole={currentRole} onRoleSwitch={onRoleSwitch} />}
       <main className="flex-1">
         <Outlet />
@@ -110,7 +110,7 @@ export function App() {
           </Route>
 
           {/* Direct Convenience Aliases */}
-          <Route path="/dashboard" element={<Navigate to="/student/dashboard" replace />} />
+          <Route path="/dashboard" element={<Navigate to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"} replace />} />
           <Route path="/resume" element={<Navigate to="/student/resume-upload" replace />} />
           <Route path="/skill-gap" element={<Navigate to="/student/skill-gap" replace />} />
           <Route path="/roadmap" element={<Navigate to="/student/roadmap" replace />} />
