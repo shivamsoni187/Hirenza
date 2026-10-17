@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
@@ -6,145 +7,392 @@ import {
   ArrowRight,
   Sparkles,
   BarChart3,
+  TrendingUp,
+  Building2,
+  Award,
+  Clock,
+  CheckCircle2,
+  Calendar,
+  ChevronRight,
+  GraduationCap,
+  ExternalLink,
 } from "lucide-react";
 import Button from "../components/Button";
-import { mockPlacementStats, mockJobs, mockCandidates } from "../data/mockData";
+import {
+  mockPlacementStats,
+  mockJobs,
+  mockCandidates,
+  mockOfficerUser,
+} from "../data/mockData";
 
 export function PlacementDashboard() {
   const stats = mockPlacementStats;
-  const activeJobs = mockJobs;
-  const topCandidates = mockCandidates.slice(0, 4);
+  const officer = mockOfficerUser;
+
+  // Local filter states for interactive exploration
+  const [jobFilter, setJobFilter] = useState("All");
+
+  // Filter active jobs based on selected status filter
+  const displayedJobs = mockJobs.filter((job) => {
+    if (jobFilter === "All") return true;
+    return job.status.toLowerCase() === jobFilter.toLowerCase();
+  });
+
+  // Top candidates ranked by matchScore
+  const topCandidates = [...mockCandidates]
+    .sort((a, b) => b.matchScore - a.matchScore)
+    .slice(0, 4);
+
+  // Recent placement activity derived from mock candidate applications
+  const recentActivities = [...mockCandidates]
+    .sort((a, b) => new Date(b.appliedDate) - new Date(a.appliedDate))
+    .slice(0, 5);
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case "Interview Scheduled":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Shortlisted":
+        return "bg-[#FBB72E]/15 text-[#181818] border-[#FBB72E]/40";
+      case "Under Review":
+      default:
+        return "bg-slate-100 text-[#64748B] border-[#E2E8F0]";
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#011940]/10 border border-[#011940]/20 text-[#011940] text-xs font-semibold mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-[#FBB72E]" />
-            <span>Placement & Corporate Relations Cell</span>
+      {/* Placement Officer Welcome & Hub Header */}
+      <div className="bg-gradient-to-r from-[#011940] to-[#072658] rounded-3xl p-6 sm:p-8 text-white shadow-lg border border-[#0f2d5c] relative overflow-hidden">
+        {/* Subtle background decoration */}
+        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-[#FBB72E]/10 to-transparent pointer-events-none" />
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-[#FBB72E] text-xs font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Campus Placement Operations & Analytics</span>
+              <span className="text-white/40">•</span>
+              <span className="text-white">Batch of 2026</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight">
+              Welcome back, {officer.name.split(" ")[0]} {officer.name.split(" ")[1]}
+            </h1>
+
+            <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+              {officer.title} • {officer.department}, {officer.college}.
+              Monitor active campus recruitment drives, department CTC benchmarks, and AI-ranked talent pipelines.
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#011940]">
-            Campus Placement Command Hub
-          </h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Real-time analytics, recruitment drives, automated AI candidate ranking, and department CTC statistics.
-          </p>
+
+          {/* Quick Action CTAs */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+            <Link to="/placement/jobs">
+              <Button variant="primary" icon={PlusCircle}>
+                Manage Job Drives
+              </Button>
+            </Link>
+            <Link to="/placement/rankings">
+              <Button variant="secondary" icon={Users} className="border-white/20 bg-white/10 hover:bg-white/20 text-white">
+                Candidate Rankings
+              </Button>
+            </Link>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Link to="/placement/jobs">
-            <Button variant="primary" icon={PlusCircle}>
-              Manage Drives
-            </Button>
-          </Link>
-          <Link to="/placement/rankings">
-            <Button variant="secondary" icon={Users}>
-              Rank Candidates
-            </Button>
-          </Link>
+        {/* Quick Highlights Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/10 text-xs">
+          <div>
+            <span className="text-slate-400 block">Total Registered</span>
+            <span className="font-bold text-white text-base sm:text-lg">{stats.registeredStudents} Students</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Offers Issued</span>
+            <span className="font-bold text-[#FBB72E] text-base sm:text-lg">{stats.offersMade} Offers</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Active Drives</span>
+            <span className="font-bold text-white text-base sm:text-lg">{stats.activeDrives} Drives</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Partner Companies</span>
+            <span className="font-bold text-white text-base sm:text-lg">{stats.partnerCompanies} Recruiters</span>
+          </div>
         </div>
       </div>
 
       {/* KPI Stats Ribbon */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-1">
-          <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Placement Rate</span>
-          <p className="text-3xl font-extrabold text-[#011940]">{stats.placementRate}%</p>
-          <p className="text-xs text-emerald-700 font-semibold">{stats.placedStudents} / {stats.registeredStudents} Placed</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Placement Rate Card */}
+        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-3 hover:border-[#CBD5E1] transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Placement Rate</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <p className="text-3xl font-extrabold text-[#011940]">{stats.placementRate}%</p>
+            <div className="flex items-center gap-1.5 mt-1 text-xs">
+              <span className="font-bold text-emerald-700">{stats.placedStudents} Placed</span>
+              <span className="text-[#64748B]">of {stats.registeredStudents} registered</span>
+            </div>
+          </div>
+          {/* Progress Bar */}
+          <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
+            <div
+              className="bg-emerald-600 h-2 rounded-full transition-all duration-500"
+              style={{ width: `${stats.placementRate}%` }}
+            />
+          </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-1">
-          <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Average Package</span>
-          <p className="text-3xl font-extrabold text-[#011940]">{stats.averagePackage}</p>
-          <p className="text-xs text-[#64748B]">Median: {stats.medianPackage}</p>
+        {/* Average Package Card */}
+        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-3 hover:border-[#CBD5E1] transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Average CTC</span>
+            <div className="w-8 h-8 rounded-xl bg-[#011940]/10 text-[#011940] flex items-center justify-center">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <p className="text-3xl font-extrabold text-[#011940]">{stats.averagePackage}</p>
+            <p className="text-xs text-[#64748B] mt-1">
+              Median: <strong className="text-[#181818]">{stats.medianPackage}</strong>
+            </p>
+          </div>
+          <p className="text-[11px] text-[#64748B] pt-1 border-t border-[#E2E8F0]">
+            +18.4% growth compared to 2025 cohort
+          </p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-1">
-          <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Highest Package</span>
-          <p className="text-3xl font-extrabold text-[#011940]">{stats.highestPackage}</p>
-          <p className="text-xs text-[#64748B]">NexusCloud & Google Offers</p>
+        {/* Highest Package Card */}
+        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-3 hover:border-[#CBD5E1] transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Highest Package</span>
+            <div className="w-8 h-8 rounded-xl bg-[#FBB72E]/20 text-[#181818] flex items-center justify-center">
+              <Award className="w-4 h-4 text-[#011940]" />
+            </div>
+          </div>
+          <div>
+            <p className="text-3xl font-extrabold text-[#011940]">{stats.highestPackage}</p>
+            <p className="text-xs text-[#64748B] mt-1">NexusCloud & Google Campus Offers</p>
+          </div>
+          <p className="text-[11px] text-emerald-700 font-semibold pt-1 border-t border-[#E2E8F0]">
+            International & Cloud Architecture roles
+          </p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-1">
-          <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Recruiting Partners</span>
-          <p className="text-3xl font-extrabold text-[#011940]">{stats.partnerCompanies}</p>
-          <p className="text-xs text-[#64748B]">{stats.offersMade} Total Offers Issued</p>
+        {/* Recruiting Partners Card */}
+        <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-3 hover:border-[#CBD5E1] transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Recruiting Partners</span>
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <p className="text-3xl font-extrabold text-[#011940]">{stats.partnerCompanies}</p>
+            <p className="text-xs text-[#64748B] mt-1">
+              <strong className="text-[#011940] font-bold">{stats.offersMade}</strong> Total Offers Distributed
+            </p>
+          </div>
+          <p className="text-[11px] text-[#64748B] pt-1 border-t border-[#E2E8F0]">
+            Average 1.28 offers per placed candidate
+          </p>
         </div>
       </div>
 
-      {/* Two Column Layout: Department Analytics + Top Candidates */}
+      {/* Main Grid: Left Column (Department Stats + Active Drives + Activity) | Right Column (Leaderboard + Officer Details) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Department Breakdown (2 cols) */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-[#011940]" />
-              Branch Placement Rates & Average Salary
-            </h2>
-            <span className="text-xs text-[#64748B] font-medium">Class of 2026</span>
-          </div>
+        {/* Left Column (2 cols) */}
+        <div className="lg:col-span-2 space-y-8">
+          {/* Department Placement Breakdown */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-[#011940]" />
+                  Branch Placement & Salary Benchmarks
+                </h2>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Comparative analysis of placement completion rate and average CTC across disciplines.
+                </p>
+              </div>
+              <span className="text-xs px-2.5 py-1 rounded-full bg-[#011940]/10 text-[#011940] font-bold hidden sm:inline-block">
+                Class of 2026
+              </span>
+            </div>
 
-          <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-5">
-            {stats.departmentBreakdown.map((dept, index) => (
-              <div key={index} className="space-y-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">
-                  <span className="font-bold text-[#181818]">{dept.dept}</span>
-                  <div className="flex items-center gap-4 text-[#64748B]">
-                    <span>Avg: <strong className="text-[#011940] font-bold">₹{dept.avgLpa} LPA</strong></span>
-                    <span>Placed: <strong className="text-[#181818]">{dept.placed}/{dept.total}</strong></span>
-                    <span className="font-bold text-emerald-700">{dept.rate}%</span>
+            <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-5">
+              {stats.departmentBreakdown.map((dept, index) => (
+                <div key={index} className="space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">
+                    <span className="font-bold text-[#181818]">{dept.dept}</span>
+                    <div className="flex items-center gap-4 text-[#64748B]">
+                      <span>
+                        Avg CTC: <strong className="text-[#011940] font-bold">₹{dept.avgLpa} LPA</strong>
+                      </span>
+                      <span>
+                        Placed: <strong className="text-[#181818]">{dept.placed}/{dept.total}</strong>
+                      </span>
+                      <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                        {dept.rate}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2.5 overflow-hidden flex">
+                    <div
+                      className="bg-[#011940] h-2.5 rounded-full transition-all duration-500"
+                      style={{ width: `${dept.rate}%` }}
+                    />
                   </div>
                 </div>
-                <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden flex">
-                  <div
-                    className="bg-[#011940] h-2 rounded-full"
-                    style={{ width: `${dept.rate}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
-          {/* Active Job Drives List */}
-          <div className="pt-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-[#011940]" />
-                Active Campus Recruitment Drives
-              </h2>
-              <Link to="/placement/jobs" className="text-xs text-[#011940] hover:underline font-bold">
-                Manage All Drives →
-              </Link>
+          {/* Active Campus Drives Overview with Filter */}
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
+                  <Briefcase className="w-5 h-5 text-[#011940]" />
+                  Campus Recruitment Drives Overview
+                </h2>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Currently open corporate drives and candidate application counts.
+                </p>
+              </div>
+
+              {/* Status Filter Tabs */}
+              <div className="flex items-center gap-1.5 bg-[#F5F7FB] p-1 rounded-xl border border-[#E2E8F0]">
+                {["All", "Active", "Reviewing"].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setJobFilter(status)}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      jobFilter === status
+                        ? "bg-[#011940] text-white shadow-sm"
+                        : "text-[#64748B] hover:text-[#181818]"
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-3">
-              {activeJobs.slice(0, 3).map((job) => (
+              {displayedJobs.map((job) => (
                 <div
                   key={job.id}
-                  className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                  className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-3">
-                    <img src={job.logo} alt={job.company} className="w-10 h-10 rounded-xl object-cover ring-1 ring-[#E2E8F0]" />
-                    <div>
-                      <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
-                      <p className="text-xs text-[#64748B]">{job.company} • {job.salary}</p>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src={job.logo}
+                      alt={job.company}
+                      className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0] shrink-0"
+                    />
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            job.status === "Active"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}
+                        >
+                          {job.status}
+                        </span>
+                        <span className="text-[10px] text-[#64748B] bg-[#F5F7FB] px-2 py-0.5 rounded-full border border-[#E2E8F0]">
+                          Min CGPA: {job.minCgpa}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#64748B]">
+                        <strong className="text-[#011940] font-semibold">{job.company}</strong> • {job.location} •{" "}
+                        <span className="font-semibold text-[#181818]">{job.salary}</span>
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end text-xs">
-                    <span className="text-[#64748B]">
-                      <strong className="text-[#181818]">{job.applicantsCount}</strong> Applied
-                    </span>
-                    <span className="text-[#011940] font-semibold">
-                      <strong className="text-[#011940]">{job.shortlistedCount}</strong> Shortlisted
-                    </span>
+                  <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end text-xs pt-2 md:pt-0 border-t md:border-t-0 border-[#E2E8F0]">
+                    <div className="text-right">
+                      <p className="text-[#64748B]">
+                        Applied: <strong className="text-[#181818]">{job.applicantsCount}</strong>
+                      </p>
+                      <p className="text-[#011940] font-semibold">
+                        Shortlisted: <strong className="text-[#011940]">{job.shortlistedCount}</strong>
+                      </p>
+                    </div>
+
                     <Link to={`/placement/rankings?job=${job.id}`}>
-                      <Button variant="outline" size="sm">
-                        View Rankings
+                      <Button variant="outline" size="sm" icon={ExternalLink} iconPosition="right">
+                        Rankings
                       </Button>
                     </Link>
+                  </div>
+                </div>
+              ))}
+
+              <div className="pt-2 text-center">
+                <Link to="/placement/jobs">
+                  <Button variant="ghost" size="sm" icon={ArrowRight} iconPosition="right">
+                    View and Manage All Drives
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Placement Activity Timeline */}
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
+                <Clock className="w-5 h-5 text-[#011940]" />
+                Recent Placement Application Activity
+              </h2>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Real-time pipeline updates from student submissions and recruiter shortlist reviews.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm divide-y divide-[#E2E8F0]">
+              {recentActivities.map((act) => (
+                <div key={act.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={act.avatar}
+                      alt={act.name}
+                      className="w-9 h-9 rounded-full object-cover ring-1 ring-[#E2E8F0] shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#181818]">{act.name}</span>
+                        <span className="text-[10px] text-[#64748B]">• {act.department}</span>
+                      </div>
+                      <p className="text-xs text-[#64748B]">
+                        Applied for <strong className="text-[#011940]">{act.targetJob}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadge(
+                        act.status
+                      )}`}
+                    >
+                      {act.status}
+                    </span>
+                    <span className="text-[10px] text-[#64748B] hidden sm:inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
+                      {act.appliedDate}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -152,54 +400,110 @@ export function PlacementDashboard() {
           </div>
         </div>
 
-        {/* Right Column: AI Candidate Leaderboard */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
-              <Users className="w-5 h-5 text-[#011940]" />
-              Top AI Matches
-            </h2>
-            <Link to="/placement/rankings" className="text-xs text-[#011940] hover:underline font-bold">
-              All Rankings
-            </Link>
-          </div>
+        {/* Right Column: AI Candidate Leaderboard & Officer Info */}
+        <div className="space-y-8">
+          {/* Top AI Candidate Matches Card */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#011940] flex items-center gap-2">
+                <Users className="w-5 h-5 text-[#011940]" />
+                Top AI Candidate Matches
+              </h2>
+              <Link to="/placement/rankings" className="text-xs text-[#011940] hover:underline font-bold">
+                All Candidates →
+              </Link>
+            </div>
 
-          <div className="p-5 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-4">
-            {topCandidates.map((c) => (
-              <div
-                key={c.id}
-                className="p-3.5 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-2 hover:border-[#CBD5E1] transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <img src={c.avatar} alt={c.name} className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E2E8F0]" />
-                    <div>
-                      <p className="text-xs font-bold text-[#181818]">{c.name}</p>
-                      <p className="text-[10px] text-[#64748B]">{c.department}</p>
+            <div className="p-5 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-4">
+              <p className="text-xs text-[#64748B]">
+                High-confidence student profiles matched by multi-factor resume compatibility and CGPA.
+              </p>
+
+              <div className="space-y-3">
+                {topCandidates.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3.5 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-2 hover:border-[#CBD5E1] transition-colors"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={c.avatar}
+                          alt={c.name}
+                          className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E2E8F0]"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-[#181818]">{c.name}</p>
+                          <p className="text-[10px] text-[#64748B]">{c.department}</p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40">
+                        {c.matchScore}% Match
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-[#E2E8F0]">
+                      <span className="text-[#64748B]">
+                        CGPA: <strong className="text-[#181818]">{c.cgpa}</strong>
+                      </span>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadge(c.status)}`}>
+                        {c.status}
+                      </span>
                     </div>
                   </div>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40">
-                    {c.matchScore}%
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-[11px] pt-1 border-t border-[#E2E8F0]">
-                  <span className="text-[#64748B]">CGPA: <strong className="text-[#181818]">{c.cgpa}</strong></span>
-                  <span className="text-[#011940] font-semibold">{c.status}</span>
-                </div>
+                ))}
               </div>
-            ))}
 
-            <Link to="/placement/rankings" className="block pt-2">
-              <Button variant="secondary" size="sm" fullWidth icon={ArrowRight} iconPosition="right">
-                Filter & Export Shortlists
-              </Button>
-            </Link>
+              <Link to="/placement/rankings" className="block pt-2">
+                <Button variant="secondary" size="sm" fullWidth icon={ArrowRight} iconPosition="right">
+                  Open Candidate Rankings
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Quick Cell Resources Card */}
+          <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-4">
+            <h3 className="text-sm font-bold text-[#011940] flex items-center gap-2">
+              <GraduationCap className="w-4 h-4 text-[#FBB72E]" />
+              Placement Cell Guidelines
+            </h3>
+
+            <div className="space-y-3 text-xs text-[#64748B]">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#181818]">One-Student-One-Offer:</strong> Policy enforced after Tier-1 offer confirmation.
+                </p>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#181818]">Automated Eligibility:</strong> Students below company min CGPA are filtered automatically.
+                </p>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#181818]">Shortlist Export:</strong> CSV export formats align with recruiter corporate portal schemas.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#E2E8F0]">
+              <Link to="/placement/jobs" className="text-xs text-[#011940] font-bold hover:underline flex items-center justify-between">
+                <span>Manage Drives & Eligibility Criteria</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
         </div>
-
       </div>
     </div>
   );
 }
 
 export default PlacementDashboard;
+
