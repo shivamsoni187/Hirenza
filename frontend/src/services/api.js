@@ -46,8 +46,9 @@ export const api = {
   auth: {
     async login({ email, password, role = 'student' }) {
       await simulateDelay(400);
-      // Consume email/password for mock logging
-      const user = role === 'placement' ? { ...mockOfficerUser, email: email || mockOfficerUser.email } : { ...mockCurrentUser, email: email || mockCurrentUser.email };
+      const user = role === 'placement'
+        ? { ...mockOfficerUser, email: email || mockOfficerUser.email }
+        : { ...mockCurrentUser, email: email || mockCurrentUser.email };
       const fakeToken = `placera_token_${Date.now()}_${role}_${Boolean(password)}`;
       localStorage.setItem('placera_auth_token', fakeToken);
       localStorage.setItem('placera_user_role', role);
@@ -56,20 +57,32 @@ export const api = {
       localStorage.setItem('sb_auth_token', fakeToken);
       localStorage.setItem('sb_user_role', role);
       localStorage.setItem('sb_user', JSON.stringify(user));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('placera_auth_change'));
+      }
       return { token: fakeToken, user };
     },
 
     async register(formData) {
       await simulateDelay(500);
       const role = formData.role || 'student';
-      const newUser = {
-        ...mockCurrentUser,
-        name: formData.name || 'New User',
-        email: formData.email,
-        role,
-        college: formData.college || 'Engineering College',
-        department: formData.department || 'Computer Science',
-      };
+      const newUser = role === 'placement'
+        ? {
+            ...mockOfficerUser,
+            name: formData.name || mockOfficerUser.name,
+            email: formData.email,
+            role,
+            college: formData.college || mockOfficerUser.college,
+            department: formData.department || mockOfficerUser.department,
+          }
+        : {
+            ...mockCurrentUser,
+            name: formData.name || 'New User',
+            email: formData.email,
+            role,
+            college: formData.college || 'Engineering College',
+            department: formData.department || 'Computer Science',
+          };
       const fakeToken = `placera_token_${Date.now()}_${role}`;
       localStorage.setItem('placera_auth_token', fakeToken);
       localStorage.setItem('placera_user_role', role);
@@ -78,19 +91,49 @@ export const api = {
       localStorage.setItem('sb_auth_token', fakeToken);
       localStorage.setItem('sb_user_role', role);
       localStorage.setItem('sb_user', JSON.stringify(newUser));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('placera_auth_change'));
+      }
       return { token: fakeToken, user: newUser };
     },
 
+    switchRole(newRole) {
+      const user = newRole === 'placement' ? { ...mockOfficerUser } : { ...mockCurrentUser };
+      const fakeToken = `placera_token_${Date.now()}_${newRole}`;
+      localStorage.setItem('placera_auth_token', fakeToken);
+      localStorage.setItem('placera_user_role', newRole);
+      localStorage.setItem('placera_user', JSON.stringify(user));
+      localStorage.setItem('sb_auth_token', fakeToken);
+      localStorage.setItem('sb_user_role', newRole);
+      localStorage.setItem('sb_user', JSON.stringify(user));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('placera_auth_change'));
+      }
+      return { token: fakeToken, user };
+    },
+
+    isAuthenticated() {
+      const token = localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
+      return Boolean(token);
+    },
+
     getCurrentUser() {
+      if (!this.isAuthenticated()) {
+        return null;
+      }
+      const role = this.getRole();
       const stored = localStorage.getItem('placera_user') || localStorage.getItem('sb_user');
       if (stored) {
         try {
-          return JSON.parse(stored);
+          const parsed = JSON.parse(stored);
+          if (parsed && (parsed.role === role || (!parsed.role && role === 'student'))) {
+            return parsed;
+          }
         } catch {
-          return mockCurrentUser;
+          // ignore json parse error
         }
       }
-      return mockCurrentUser;
+      return role === 'placement' ? mockOfficerUser : mockCurrentUser;
     },
 
     getRole() {
@@ -104,6 +147,9 @@ export const api = {
       localStorage.removeItem('sb_auth_token');
       localStorage.removeItem('sb_user_role');
       localStorage.removeItem('sb_user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('placera_auth_change'));
+      }
     },
   },
 

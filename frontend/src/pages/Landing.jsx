@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../services/api";
 import {
   Sparkles,
   ArrowRight,
@@ -17,6 +18,24 @@ import {
 import Button from "../components/Button";
 
 export function Landing() {
+  const navigate = useNavigate();
+
+  const handleStudentClick = () => {
+    if (!api.auth.isAuthenticated()) {
+      navigate("/login?role=student");
+    } else {
+      navigate("/student/dashboard");
+    }
+  };
+
+  const handlePlacementClick = () => {
+    if (!api.auth.isAuthenticated()) {
+      navigate("/login?role=placement");
+    } else {
+      navigate("/placement/dashboard");
+    }
+  };
+
   const stats = [
     { label: "Placement Rate", value: "92.4%", change: "+14% YoY" },
     { label: "Hiring Partners", value: "168+", change: "Fortune 500 & Startups" },
@@ -83,16 +102,26 @@ export function Landing() {
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto mb-16">
-            <Link to="/student/dashboard" className="w-full sm:w-auto">
-              <Button size="lg" variant="primary" icon={GraduationCap} fullWidth className="sm:w-auto">
-                Student Workspace
-              </Button>
-            </Link>
-            <Link to="/placement/dashboard" className="w-full sm:w-auto">
-              <Button size="lg" variant="secondary" icon={Briefcase} fullWidth className="sm:w-auto">
-                Placement Cell Portal
-              </Button>
-            </Link>
+            <Button
+              size="lg"
+              variant="primary"
+              icon={GraduationCap}
+              fullWidth
+              className="sm:w-auto"
+              onClick={handleStudentClick}
+            >
+              Student Workspace
+            </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              icon={Briefcase}
+              fullWidth
+              className="sm:w-auto"
+              onClick={handlePlacementClick}
+            >
+              Placement Cell Portal
+            </Button>
           </div>
 
           {/* Hero Interactive Mock Preview Card */}
@@ -174,7 +203,7 @@ export function Landing() {
       </section>
 
       {/* Core Features Grid */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <section id="features" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="text-center max-w-3xl mx-auto mb-16">
           <span className="text-xs font-bold uppercase tracking-wider text-[#011940] bg-[#011940]/10 px-3 py-1 rounded-full border border-[#011940]/15">
             Comprehensive Suite
@@ -207,7 +236,7 @@ export function Landing() {
       </section>
 
       {/* Dual Persona Showcase */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <section id="universities" className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="rounded-3xl bg-[#011940] border border-[#0f2d5c] p-8 sm:p-12 overflow-hidden relative shadow-xl">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
             <div>
@@ -232,11 +261,14 @@ export function Landing() {
                   <span>Integrated job drive management and status progression</span>
                 </div>
               </div>
-              <Link to="/placement/dashboard">
-                <Button variant="primary" icon={ArrowRight} iconPosition="right">
-                  Access Placement Dashboard
-                </Button>
-              </Link>
+              <Button
+                variant="primary"
+                icon={ArrowRight}
+                iconPosition="right"
+                onClick={handlePlacementClick}
+              >
+                Access Placement Dashboard
+              </Button>
             </div>
 
             <div className="space-y-4">
@@ -292,8 +324,20 @@ export function Landing() {
             <span className="text-slate-400">• Next-Gen Placement Matrix</span>
           </div>
           <div className="flex items-center gap-6">
-            <Link to="/student/dashboard" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Student Portal</Link>
-            <Link to="/placement/dashboard" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Placement Cell</Link>
+            <button
+              type="button"
+              onClick={handleStudentClick}
+              className="text-slate-300 hover:text-[#FBB72E] transition-colors cursor-pointer"
+            >
+              Student Portal
+            </button>
+            <button
+              type="button"
+              onClick={handlePlacementClick}
+              className="text-slate-300 hover:text-[#FBB72E] transition-colors cursor-pointer"
+            >
+              Placement Cell
+            </button>
             <Link to="/login" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Sign In</Link>
             <Link to="/register" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Register</Link>
           </div>

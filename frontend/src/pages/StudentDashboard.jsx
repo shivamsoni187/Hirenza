@@ -10,11 +10,12 @@ import {
   CheckCircle2,
   Target,
 } from "lucide-react";
-import { mockCurrentUser, mockJobs, mockSkillGap } from "../data/mockData";
+import { api } from "../services/api";
+import { mockJobs, mockSkillGap } from "../data/mockData";
 import Button from "../components/Button";
 
 export function StudentDashboard() {
-  const student = mockCurrentUser;
+  const student = api.auth.getCurrentUser();
   const recommendedJobs = mockJobs.slice(0, 3);
 
   return (

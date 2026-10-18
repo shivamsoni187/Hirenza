@@ -1,3 +1,4 @@
+import { api } from './services/api';
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 
@@ -24,11 +25,11 @@ import NotFound from './pages/NotFound';
 // Layout wrapper for Authenticated / Dashboard views
 function DashboardLayout({ currentRole, onRoleSwitch }) {
   return (
-    <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
+    <div className="h-screen bg-[#F5F7FB] text-[#181818] flex flex-col overflow-hidden">
       <Navbar currentRole={currentRole} onRoleSwitch={onRoleSwitch} />
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar role={currentRole} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-full overflow-y-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
@@ -53,23 +54,27 @@ function PublicLayout({ currentRole, onRoleSwitch }) {
 
 export function App() {
   const [currentRole, setCurrentRole] = useState(() => {
-    return localStorage.getItem('placera_user_role') || localStorage.getItem('sb_user_role') || 'student';
+    return api.auth.getRole();
   });
 
   useEffect(() => {
-    // If not seeded, provide a default token so user can immediately preview and explore
-    if (!localStorage.getItem('placera_auth_token') && !localStorage.getItem('sb_auth_token')) {
-      localStorage.setItem('placera_auth_token', 'demo_token_seed_student');
-      localStorage.setItem('placera_user_role', 'student');
-      localStorage.setItem('sb_auth_token', 'demo_token_seed_student');
-      localStorage.setItem('sb_user_role', 'student');
-    }
+    const syncAuth = () => {
+      const active = api.auth.getRole();
+      setCurrentRole(active);
+    };
+
+    window.addEventListener('placera_auth_change', syncAuth);
+    window.addEventListener('storage', syncAuth);
+
+    return () => {
+      window.removeEventListener('placera_auth_change', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
   }, []);
 
   const handleRoleSwitch = (newRole) => {
+    api.auth.switchRole(newRole);
     setCurrentRole(newRole);
-    localStorage.setItem('placera_user_role', newRole);
-    localStorage.setItem('sb_user_role', newRole);
   };
 
   return (
