@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -17,21 +17,11 @@ import { api } from "../services/api";
 
 export function SkillGapAnalysis() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialJobId = searchParams.get("job") || "job_01";
-  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
+  const selectedJobId = searchParams.get("job") || "job_01";
   const [addedSkills, setAddedSkills] = useState({});
   const [priorityFilter, setPriorityFilter] = useState("All");
 
-  // Keep state in sync with URL search params
-  useEffect(() => {
-    const jobParam = searchParams.get("job");
-    if (jobParam && jobParam !== selectedJobId) {
-      setSelectedJobId(jobParam);
-    }
-  }, [searchParams]);
-
   const handleJobChange = (newJobId) => {
-    setSelectedJobId(newJobId);
     setSearchParams({ job: newJobId });
   };
 

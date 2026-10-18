@@ -205,7 +205,7 @@ export function InterviewPrep() {
 
       const baseScore = Math.min(95, Math.max(50, 45 + Math.round((totalConceptWeight / 100) * 40) + lengthBonus));
 
-      let verdictText = "";
+      let verdictText;
       if (baseScore >= 85) {
         verdictText = "Strong response! You clearly articulated the core architectural mechanisms and key requirements.";
       } else if (baseScore >= 70) {

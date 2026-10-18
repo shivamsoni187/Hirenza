@@ -9,22 +9,14 @@ import {
   Share2,
   ArrowRight,
   TrendingUp,
-  Award,
   Layers,
   GraduationCap,
-  Users,
   Check,
   AlertCircle,
   ChevronRight,
   Info,
-  BookOpen,
-  FileText,
   ShieldCheck,
   BadgeCheck,
-  Clock,
-  Calendar,
-  AlertTriangle,
-  ExternalLink,
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockJobs } from "../data/mockData";
@@ -32,25 +24,14 @@ import { api } from "../services/api";
 
 export function MatchResults() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialJobId = searchParams.get("job") || "job_01";
-  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
+  const selectedJobId = searchParams.get("job") || "job_01";
   const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
-
-  // Sync state if URL search parameters change
-  useEffect(() => {
-    const jobParam = searchParams.get("job");
-    if (jobParam && jobParam !== selectedJobId) {
-      setSelectedJobId(jobParam);
-    }
-  }, [searchParams]);
 
   // Fetch match report when selected job changes
   useEffect(() => {
     let isMounted = true;
     async function loadReport() {
-      setLoading(true);
       try {
         const data = await api.matching.getMatchReport(selectedJobId);
         if (isMounted) {
@@ -58,8 +39,6 @@ export function MatchResults() {
         }
       } catch (err) {
         console.error("Failed to fetch match report:", err);
-      } finally {
-        if (isMounted) setLoading(false);
       }
     }
     loadReport();
@@ -69,7 +48,6 @@ export function MatchResults() {
   }, [selectedJobId]);
 
   const handleJobChange = (newJobId) => {
-    setSelectedJobId(newJobId);
     setSearchParams({ job: newJobId });
   };
 
@@ -610,7 +588,7 @@ export function MatchResults() {
         <div className="p-5 rounded-2xl bg-[#00102b] border border-[#0f2d5c] space-y-2 relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#FBB72E] uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#FBB72E]" /> AI RECRUITER SUMMARY
+              <Sparkles className="w-4 h-4 text-[#FBB72E]" /> AI EVALUATOR SUMMARY
             </span>
             <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#011940] text-slate-300 border border-[#0f2d5c]">
               Simulated Analysis • Placera Demo Model
