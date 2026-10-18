@@ -1,144 +1,279 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect, useMemo } from "react";
+import { useSearchParams, Link } from "react-router-dom";
 import {
-  Compass,
   CheckCircle2,
-  AlertTriangle,
+  AlertCircle,
   ArrowRight,
   Briefcase,
   PlusCircle,
+  Check,
+  ChevronRight,
+  TrendingUp,
+  Target,
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockSkillGap, mockJobs } from "../data/mockData";
+import { api } from "../services/api";
 
 export function SkillGapAnalysis() {
-  const [selectedJobId, setSelectedJobId] = useState("job-1");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialJobId = searchParams.get("job") || "job_01";
+  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
   const [addedSkills, setAddedSkills] = useState({});
+  const [priorityFilter, setPriorityFilter] = useState("All");
+
+  // Keep state in sync with URL search params
+  useEffect(() => {
+    const jobParam = searchParams.get("job");
+    if (jobParam && jobParam !== selectedJobId) {
+      setSelectedJobId(jobParam);
+    }
+  }, [searchParams]);
+
+  const handleJobChange = (newJobId) => {
+    setSelectedJobId(newJobId);
+    setSearchParams({ job: newJobId });
+  };
 
   const selectedJob = mockJobs.find((j) => j.id === selectedJobId) || mockJobs[0];
+  const currentRole = api.auth.getRole() || "student";
 
   const handleAddSkillToRoadmap = (skillName) => {
     setAddedSkills((prev) => ({ ...prev, [skillName]: true }));
   };
 
+  // Filtered gap skills by priority
+  const filteredGaps = useMemo(() => {
+    if (priorityFilter === "All") return mockSkillGap.gapSkills;
+    return mockSkillGap.gapSkills.filter(
+      (gap) => gap.priority.toLowerCase() === priorityFilter.toLowerCase()
+    );
+  }, [priorityFilter]);
+
+  const highPriorityCount = mockSkillGap.gapSkills.filter(
+    (g) => g.priority === "High"
+  ).length;
+
   return (
-    <div className="max-w-6xl mx-auto space-y-8 pb-12">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      
+      {/* Breadcrumb Navigation */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
+        <Link to="/" className="hover:text-[#011940] transition-colors">
+          Home
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        <Link
+          to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
+          className="hover:text-[#011940] transition-colors"
+        >
+          {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+        <span className="font-semibold text-[#011940]">Skill Gap Analysis</span>
+      </nav>
+
+      {/* Page Header & Benchmark Selector Bar */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E2E8F0]">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#011940]/10 border border-[#011940]/20 text-[#011940] text-xs font-semibold mb-2">
-            <Compass className="w-3.5 h-3.5 text-[#FBB72E]" />
-            <span>AI Diagnostic Engine</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#011940]">
-            Skill Gap Matrix & Diagnostics
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#011940] tracking-tight">
+            Skill Gap Analysis
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Compare your active resume profile against live campus recruitment requirements to identify high-impact learning targets.
+            Compare your verified profile competencies against recruitment benchmarks for campus placement drives.
           </p>
         </div>
 
-        {/* Target Job Switcher */}
-        <div className="flex items-center gap-2 bg-white border border-[#E2E8F0] shadow-sm p-2 rounded-2xl">
-          <Briefcase className="w-4 h-4 text-[#011940] ml-2" />
-          <select
-            value={selectedJobId}
-            onChange={(e) => setSelectedJobId(e.target.value)}
-            className="bg-transparent text-xs text-[#181818] font-semibold focus:outline-none pr-3 cursor-pointer"
-          >
-            {mockJobs.map((job) => (
-              <option key={job.id} value={job.id} className="bg-white text-[#181818]">
-                {job.title} ({job.company})
-              </option>
-            ))}
-          </select>
+        {/* Target Role Selector and Match Report Link */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+          <div className="relative flex items-center bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 shadow-2xs">
+            <Briefcase className="w-4 h-4 text-[#64748B] mr-2 shrink-0" />
+            <label htmlFor="target-job-select" className="sr-only">
+              Target Role Benchmark
+            </label>
+            <select
+              id="target-job-select"
+              aria-label="Select Target Role Benchmark"
+              value={selectedJobId}
+              onChange={(e) => handleJobChange(e.target.value)}
+              className="bg-transparent text-sm font-semibold text-[#181818] outline-none cursor-pointer pr-2"
+            >
+              {mockJobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {job.company} — {job.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Link to={`/student/match-results?job=${selectedJobId}`} className="shrink-0">
+            <Button variant="outline" size="sm">
+              View Match Report
+            </Button>
+          </Link>
         </div>
       </div>
 
-      {/* Overview Diagnostic Card - Midnight Navy Brand Header */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-[#011940] text-white border border-[#0f2d5c] shadow-lg space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-[#0f2d5c]">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FBB72E]">Target Role Benchmark</span>
-            <h2 className="text-xl font-bold text-white mt-1">{selectedJob.title}</h2>
-            <p className="text-xs text-slate-300 mt-0.5">
-              {selectedJob.company} • Benchmark Score: <span className="text-[#FBB72E] font-semibold">{selectedJob.matchScore}% Compatibility</span>
+      {/* Target Benchmark Overview Card */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
+        {/* Top Header & Core Metrics */}
+        <div className="p-5 sm:p-6 border-b border-[#E2E8F0] bg-slate-50/60">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-[#011940]" /> Target Role Benchmark
+              </span>
+              <h2 className="text-xl font-bold text-[#011940] tracking-tight">
+                {selectedJob.title}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#64748B]">
+                <span className="font-semibold text-[#181818]">{selectedJob.company}</span>
+                <span className="text-slate-300">•</span>
+                <span>Role Benchmark: <strong className="text-[#011940]">{selectedJob.matchScore || 94}% Compatibility</strong></span>
+                <span className="text-slate-300">•</span>
+                <span>Min CGPA: <strong className="text-[#011940]">{selectedJob.minCgpa || 7.5}</strong></span>
+              </div>
+            </div>
+
+            {/* Practical Metric Tiles */}
+            <div className="grid grid-cols-3 gap-3 shrink-0">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+                <span className="text-xs text-[#64748B] block font-medium">Your Match</span>
+                <span className="text-xl font-bold text-[#011940]">
+                  {mockSkillGap.overallMatchScore || 88}%
+                </span>
+              </div>
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+                <span className="text-xs text-[#64748B] block font-medium">Critical Gaps</span>
+                <span className="text-xl font-bold text-amber-600">
+                  {highPriorityCount} Skills
+                </span>
+              </div>
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+                <span className="text-xs text-[#64748B] block font-medium">Potential Fit</span>
+                <span className="text-xl font-bold text-emerald-600">
+                  +18% Lift
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Narrative Diagnostics & Next Recommended Action */}
+        <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#011940] uppercase tracking-wider">
+              <AlertCircle className="w-4 h-4 text-[#011940]" />
+              <span>Diagnostic Evaluation</span>
+            </div>
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed pt-1">
+              {mockSkillGap.summary}
             </p>
           </div>
 
-          <div className="flex gap-4">
-            <div className="px-4 py-2.5 rounded-2xl bg-[#00102b] border border-[#0f2d5c] text-center">
-              <span className="text-[11px] text-slate-300 block font-medium">Core Match</span>
-              <span className="text-base font-bold text-[#FBB72E]">92%</span>
+          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#011940] uppercase tracking-wider">
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+              <span>Recommended Strategy</span>
             </div>
-            <div className="px-4 py-2.5 rounded-2xl bg-[#00102b] border border-[#0f2d5c] text-center">
-              <span className="text-[11px] text-slate-300 block font-medium">Critical Gaps</span>
-              <span className="text-base font-bold text-[#FBB72E]">2 Skills</span>
-            </div>
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed pt-1">
+              {mockSkillGap.recommendedAction}
+            </p>
           </div>
         </div>
-
-        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          {mockSkillGap.summary}
-        </p>
       </div>
 
-      {/* Dual Columns: Strong Proficiencies vs Identified Skill Gaps */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* Two Column Layout: Identified Skill Gaps vs Verified Competencies */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         
-        {/* Identified Gaps (Actionable) */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#011940] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#FBB72E]" />
-              Identified Skill Gaps ({mockSkillGap.gapSkills.length})
-            </h3>
-            <span className="text-xs text-[#64748B]">Ranked by hiring impact</span>
+        {/* LEFT COLUMN: Identified Skill Gaps */}
+        <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
+          {/* Header with Segmented Filter Control */}
+          <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
+            <div>
+              <h3 className="text-base font-bold text-[#011940]">
+                Identified Skill Gaps ({mockSkillGap.gapSkills.length})
+              </h3>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Priority topics required to meet role benchmark
+              </p>
+            </div>
+
+            {/* Segmented Filter Control */}
+            <div className="inline-flex bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0] text-xs self-start sm:self-auto">
+              {["All", "High", "Medium"].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setPriorityFilter(tab)}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    priorityFilter === tab
+                      ? "bg-white text-[#011940] font-semibold shadow-2xs"
+                      : "text-[#64748B] hover:text-[#011940]"
+                  }`}
+                >
+                  {tab === "All" ? `All (${mockSkillGap.gapSkills.length})` : `${tab} Priority`}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {mockSkillGap.gapSkills.map((gap, index) => (
-              <div
-                key={index}
-                className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all space-y-3"
-              >
-                <div className="flex items-center justify-between">
+          {/* Gaps List with Dividers */}
+          <div className="divide-y divide-[#E2E8F0]">
+            {filteredGaps.map((gap, index) => (
+              <div key={index} className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm font-bold text-[#181818]">{gap.name}</h4>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40 font-bold inline-block mt-1">
-                      {gap.priority} Priority • {gap.impact}
-                    </span>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded font-medium border ${
+                          gap.priority === "High"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {gap.priority} Priority
+                      </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                        {gap.impact}
+                      </span>
+                    </div>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => handleAddSkillToRoadmap(gap.name)}
                     disabled={addedSkills[gap.name]}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                       addedSkills[gap.name]
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-300"
-                        : "bg-[#FBB72E] hover:bg-[#e5a525] text-[#181818] shadow-sm"
+                        : "bg-[#FBB72E] hover:bg-[#e5a525] text-[#181818] shadow-2xs"
                     }`}
                   >
                     {addedSkills[gap.name] ? (
                       <>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Added to Roadmap
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Added to Roadmap</span>
                       </>
                     ) : (
                       <>
-                        <PlusCircle className="w-3.5 h-3.5" /> Add to Roadmap
+                        <PlusCircle className="w-3.5 h-3.5" />
+                        <span>Add to Roadmap</span>
                       </>
                     )}
                   </button>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#64748B]">
-                    <span>Your Estimated Level: {gap.current}%</span>
-                    <span>Industry Requirement: {gap.required}%</span>
+                {/* Progress Indicators */}
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs text-[#64748B]">
+                    <span>Current Level: <strong className="text-[#181818] font-medium">{gap.current}%</strong></span>
+                    <span>Target Level: <strong className="text-[#181818] font-medium">{gap.required}%</strong></span>
                   </div>
-                  <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden flex">
+                  <div className="w-full bg-[#F1F5F9] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
                     <div
-                      className="bg-[#FBB72E] h-2 rounded-full"
+                      className="bg-[#FBB72E] h-2 rounded-full transition-all duration-300"
                       style={{ width: `${gap.current}%` }}
                     />
                   </div>
@@ -148,53 +283,71 @@ export function SkillGapAnalysis() {
           </div>
         </div>
 
-        {/* Verified Strong Competencies */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#011940] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Verified Competencies ({mockSkillGap.strongSkills.length})
-            </h3>
-            <span className="text-xs text-[#64748B]">Confirmed by resume</span>
+        {/* RIGHT COLUMN: Verified Competencies */}
+        <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
+          {/* Header */}
+          <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex items-center justify-between bg-slate-50/60">
+            <div>
+              <h3 className="text-base font-bold text-[#011940]">
+                Verified Competencies ({mockSkillGap.strongSkills.length})
+              </h3>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Confirmed via resume and coursework
+              </p>
+            </div>
+            <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-medium flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Confirmed
+            </span>
           </div>
 
-          <div className="space-y-3">
+          {/* Verified Skills List with Dividers */}
+          <div className="divide-y divide-[#E2E8F0]">
             {mockSkillGap.strongSkills.map((item, index) => (
-              <div
-                key={index}
-                className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-3"
-              >
+              <div key={index} className="p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold text-[#181818]">{item.name}</h4>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                     {item.status} ({item.proficiency}%)
                   </span>
                 </div>
 
-                <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-2 rounded-full"
-                    style={{ width: `${item.proficiency}%` }}
-                  />
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs text-[#64748B]">
+                    <span>Proficiency Score</span>
+                    <span className="font-semibold text-emerald-700">{item.proficiency}%</span>
+                  </div>
+                  <div className="w-full bg-[#F1F5F9] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${item.proficiency}%` }}
+                    />
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-
-          {/* Quick CTA to roadmap */}
-          <div className="p-5 rounded-2xl bg-[#011940] border border-[#0f2d5c] text-center space-y-3 shadow-md">
-            <p className="text-xs text-slate-200 font-medium">
-              Ready to turn these diagnostics into an active study schedule?
-            </p>
-            <Link to="/student/roadmap" className="inline-block">
-              <Button variant="primary" size="sm" icon={ArrowRight} iconPosition="right">
-                Open Adaptive Learning Roadmap
-              </Button>
-            </Link>
-          </div>
         </div>
 
       </div>
+
+      {/* Learning Roadmap CTA Banner */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-base font-bold text-[#011940]">
+            Ready to turn these diagnostics into an active study schedule?
+          </h3>
+          <p className="text-xs sm:text-sm text-[#64748B] max-w-2xl leading-relaxed">
+            Follow structured weekly milestones to close Docker, Vector Databases, and System Design gaps before campus recruitment deadlines.
+          </p>
+        </div>
+
+        <Link to="/student/roadmap" className="shrink-0">
+          <Button variant="primary" size="md" icon={ArrowRight} iconPosition="right">
+            Open Adaptive Learning Roadmap
+          </Button>
+        </Link>
+      </div>
+
     </div>
   );
 }
