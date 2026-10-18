@@ -133,7 +133,7 @@ export function StudentDashboard() {
               <Briefcase className="w-5 h-5 text-[#011940]" />
               <h2 className="text-lg font-bold text-[#011940]">Top Recommended Campus Drives</h2>
             </div>
-            <Link to="/placement/jobs" className="text-xs text-[#011940] hover:text-[#072658] font-bold flex items-center gap-1">
+            <Link to="/student/match-results" className="text-xs text-[#011940] hover:text-[#072658] font-bold flex items-center gap-1">
               Browse all 24 drives <ArrowRight className="w-3 h-3" />
             </Link>
           </div>

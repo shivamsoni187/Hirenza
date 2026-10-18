@@ -69,7 +69,7 @@ export function Landing() {
   return (
     <div className="relative overflow-hidden bg-[#F5F7FB] text-[#181818] min-h-screen">
       {/* Hero Section with Midnight Navy */}
-      <section className="relative bg-[#011940] text-white pt-20 pb-20 lg:pt-28 lg:pb-28 px-4 sm:px-6 lg:px-8 overflow-hidden">
+      <section className="relative bg-[#011940] text-white pt-14 pb-20 sm:pt-16 lg:pt-20 lg:pb-28 px-4 sm:px-6 lg:px-8 overflow-hidden">
         {/* Background Ambient Glows */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[600px] overflow-hidden pointer-events-none -z-0">
           <div className="absolute -top-32 left-1/4 w-96 h-96 bg-[#072658]/60 rounded-full blur-[128px]" />
@@ -78,7 +78,7 @@ export function Landing() {
 
         <div className="relative z-10 max-w-7xl mx-auto text-center">
           {/* Top Announcement Tag */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00102b] border border-[#0f2d5c] text-xs text-slate-200 mb-8 shadow-inner hover:border-[#FBB72E]/40 transition-colors">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00102b] border border-[#0f2d5c] text-xs text-slate-200 mb-10 sm:mb-12 shadow-inner hover:border-[#FBB72E]/40 transition-colors">
             <span className="flex h-2 w-2 rounded-full bg-[#FBB72E] animate-pulse" />
             <span className="font-semibold text-white">Placera 2.0</span>
             <span className="text-slate-500">•</span>
@@ -96,7 +96,7 @@ export function Landing() {
           </h1>
 
           {/* Subhead */}
-          <p className="text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
+          <p className="text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto mb-12 sm:mb-14 leading-relaxed font-normal">
             An intelligent campus placement matrix empowering students with AI resume parsing & skill gap diagnostics, while providing placement cells with automated candidate rankings.
           </p>
 
