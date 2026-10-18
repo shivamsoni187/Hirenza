@@ -93,46 +93,39 @@ export function CandidateRankings() {
     return result;
   }, [candidates, selectedJobId, activeJob, searchQuery, statusFilter, scoreFilter, sortBy]);
 
-  // Client-side CSV export
-  const handleExportCSV = () => {
-    const headers = [
-      "Rank",
-      "Name",
-      "Email",
-      "Department",
-      "CGPA",
-      "Target Role",
-      "Match Score (%)",
-      "Status",
-      "Applied Date",
-      "Skills",
-    ];
+  // RFC 4180 compliant CSV field escaping
+  const escapeCSV = (value) => {
+    if (value === null || value === undefined) return "";
+    const stringValue = String(value);
+    if (stringValue.includes('"') || stringValue.includes(",") || stringValue.includes("\n") || stringValue.includes("\r")) {
+      return `"${stringValue.replace(/"/g, '""')}"`;
+    }
+    return stringValue;
+  };
 
-    const rows = processedCandidates.map((c, idx) => [
-      idx + 1,
-      `"${c.name}"`,
-      `"${c.email}"`,
-      `"${c.department}"`,
-      c.cgpa,
-      `"${c.targetJob}"`,
-      c.matchScore,
-      `"${c.status}"`,
-      c.appliedDate,
-      `"${c.skills.join(", ")}"`,
+  // Client-side CSV export for Verified Shortlist
+  const handleExportCSV = () => {
+    const headers = ["Candidate Name", "CGPA", "Match Score"];
+
+    const rows = processedCandidates.map((c) => [
+      escapeCSV(c.name),
+      escapeCSV(c.cgpa),
+      escapeCSV(c.matchScore),
     ]);
 
-    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csvContent = [headers.map(escapeCSV).join(","), ...rows.map((r) => r.join(","))].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `Placera_Rankings_${activeJob ? activeJob.title.replace(/\s+/g, "_") : "All_Drives"}.csv`
+      `Placera_Shortlist_${activeJob ? activeJob.title.replace(/\s+/g, "_") : "All_Drives"}.csv`
     );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 
     setNotification(`Exported ${processedCandidates.length} candidate records to CSV.`);
     setTimeout(() => setNotification(""), 3500);

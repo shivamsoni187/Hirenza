@@ -136,15 +136,17 @@ export function JobManagement() {
   };
 
   const handleToggleStatus = (jobId) => {
+    const currentJob = jobs.find((j) => j.id === jobId);
+    const nextStatus = currentJob?.status === "Active" ? "Closed" : "Active";
+
     setJobs((prevJobs) =>
-      prevJobs.map((j) => {
-        if (j.id === jobId) {
-          const nextStatus = j.status === "Active" ? "Reviewing" : j.status === "Reviewing" ? "Closed" : "Active";
-          return { ...j, status: nextStatus };
-        }
-        return j;
-      })
+      prevJobs.map((j) => (j.id === jobId ? { ...j, status: nextStatus } : j))
     );
+
+    if (currentJob) {
+      setSuccessMessage(`Drive "${currentJob.title}" status changed to ${nextStatus}.`);
+      setTimeout(() => setSuccessMessage(""), 3500);
+    }
   };
 
   const getStatusBadge = (status) => {
@@ -454,7 +456,7 @@ export function JobManagement() {
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(job.id)}
-                          title="Click to toggle drive status"
+                          title={`Click to toggle drive status to ${job.status === "Active" ? "Closed" : "Active"}`}
                           className={`text-[10px] px-2.5 py-1 rounded-full font-bold border transition-all cursor-pointer ${getStatusBadge(
                             job.status
                           )}`}
@@ -466,6 +468,18 @@ export function JobManagement() {
                       {/* Actions */}
                       <td className="py-4 px-6 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(job.id)}
+                            title={`Toggle drive to ${job.status === "Active" ? "Closed" : "Active"}`}
+                            className={`text-xs px-2.5 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                              job.status === "Active"
+                                ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                            }`}
+                          >
+                            {job.status === "Active" ? "Close Drive" : "Activate Drive"}
+                          </button>
                           <Link to={`/placement/rankings?job=${job.id}`}>
                             <Button variant="secondary" size="sm" icon={Users}>
                               Rankings
@@ -555,6 +569,18 @@ export function JobManagement() {
                   </div>
 
                   <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStatus(job.id)}
+                      title={`Toggle drive to ${job.status === "Active" ? "Closed" : "Active"}`}
+                      className={`text-xs px-2.5 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        job.status === "Active"
+                          ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                      }`}
+                    >
+                      {job.status === "Active" ? "Close Drive" : "Activate Drive"}
+                    </button>
                     <Link to={`/placement/rankings?job=${job.id}`}>
                       <Button variant="secondary" size="sm" icon={Users}>
                         Rankings
