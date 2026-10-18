@@ -1,10 +1,11 @@
-import { Navigate, useLocation, Outlet, Link } from "react-router-dom";
+import { Navigate, useLocation, Outlet, Link, useNavigate } from "react-router-dom";
 import { ShieldAlert, ArrowRight, UserCheck } from "lucide-react";
 import { api } from "../services/api";
 import Button from "./Button";
 
 export function ProtectedRoute({ requiredRole, children }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const token = localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
   const userRole = api.auth.getRole();
 
@@ -15,6 +16,17 @@ export function ProtectedRoute({ requiredRole, children }) {
 
   // If a role is required and does not match
   if (requiredRole && userRole !== requiredRole) {
+    const currentUser = api.auth.getCurrentUser();
+    const requiredRoleLabel = requiredRole === "placement" ? "Placement Officer" : "Student";
+    const currentRoleLabel = userRole === "placement" ? "Placement Officer" : "Student";
+    const myDashboardRoute = userRole === "placement" ? "/placement/dashboard" : "/student/dashboard";
+    const switchTargetRoute = requiredRole === "placement" ? "/placement/dashboard" : "/student/dashboard";
+
+    const handleSwitchRole = () => {
+      api.auth.switchRole(requiredRole);
+      navigate(switchTargetRoute, { replace: true });
+    };
+
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-6 bg-[#F5F7FB]">
         <div className="max-w-md w-full bg-white border border-[#E2E8F0] rounded-3xl p-8 text-center shadow-xl space-y-6">
@@ -23,28 +35,30 @@ export function ProtectedRoute({ requiredRole, children }) {
           </div>
           <div>
             <h2 className="text-xl font-bold text-[#011940] mb-2">Role Access Required</h2>
-            <p className="text-sm text-[#64748B]">
-              This portal requires <span className="text-[#011940] font-bold uppercase">{requiredRole}</span> privileges. You are currently browsing in <span className="text-[#011940] font-bold uppercase">{userRole}</span> mode.
+            <p className="text-sm text-[#64748B] leading-relaxed">
+              This section requires <span className="text-[#011940] font-bold uppercase">{requiredRoleLabel}</span> privileges.
+              You are currently signed in as <strong className="text-[#011940]">{currentUser.name}</strong> with <span className="text-[#011940] font-bold uppercase">{currentRoleLabel}</span> access.
             </p>
           </div>
           <div className="flex flex-col gap-3">
+            <Link to={myDashboardRoute} className="w-full">
+              <Button
+                variant="primary"
+                fullWidth
+                icon={ArrowRight}
+                iconPosition="right"
+              >
+                Return to My Dashboard ({currentRoleLabel})
+              </Button>
+            </Link>
             <Button
-              variant="primary"
-              onClick={() => {
-                localStorage.setItem("placera_user_role", requiredRole);
-                localStorage.setItem("sb_user_role", requiredRole);
-                window.location.reload();
-              }}
+              variant="outline"
+              fullWidth
+              onClick={handleSwitchRole}
               icon={UserCheck}
             >
-              Switch to {requiredRole === "placement" ? "Placement Cell" : "Student"} Mode
+              Switch to {requiredRoleLabel} Demo Mode
             </Button>
-            <Link
-              to={userRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
-              className="text-xs text-[#64748B] hover:text-[#011940] font-medium flex items-center justify-center gap-1.5 py-1"
-            >
-              Return to my Dashboard <ArrowRight className="w-3 h-3" />
-            </Link>
           </div>
         </div>
       </div>

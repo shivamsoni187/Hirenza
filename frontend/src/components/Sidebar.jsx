@@ -32,7 +32,7 @@ export function Sidebar({ role = "student" }) {
   const items = role === "placement" ? placementNavItems : studentNavItems;
 
   return (
-    <aside className="w-64 shrink-0 hidden md:flex flex-col border-r border-[#0f2d5c] bg-[#011940] text-white p-4 min-h-[calc(100vh-4rem)]">
+    <aside className="w-64 shrink-0 hidden md:flex flex-col border-r border-[#0f2d5c] bg-[#011940] text-white p-4 h-full overflow-y-auto">
       <div className="space-y-1">
         <p className="px-3 text-[11px] font-bold text-[#FBB72E] uppercase tracking-wider mb-2">
           {role === "placement" ? "Placement Cell Command" : "Career Accelerators"}
