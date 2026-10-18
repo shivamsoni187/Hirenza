@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
@@ -15,6 +15,9 @@ import {
   LayoutList,
   LayoutGrid,
   ExternalLink,
+  UploadCloud,
+  FileText,
+  Trash2,
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockJobs } from "../data/mockData";
@@ -44,6 +47,70 @@ export function JobManagement() {
 
   const [newJob, setNewJob] = useState(initialJobForm);
   const [formErrors, setFormErrors] = useState({});
+
+  // Optional JD PDF Upload State (Demo)
+  const [selectedPdf, setSelectedPdf] = useState(null);
+  const [pdfError, setPdfError] = useState("");
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const handlePdfSelection = (file) => {
+    setPdfError("");
+    if (!file) return;
+
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+
+    if (!isPdf) {
+      setPdfError("Only PDF files are accepted. Please upload a valid .pdf file.");
+      return;
+    }
+
+    setSelectedPdf(file);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDraggingPdf(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDraggingPdf(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDraggingPdf(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handlePdfSelection(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleRemovePdf = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setSelectedPdf(null);
+    setPdfError("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const resetModalState = () => {
+    setIsModalOpen(false);
+    setNewJob(initialJobForm);
+    setFormErrors({});
+    setSelectedPdf(null);
+    setPdfError("");
+    setIsDraggingPdf(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const categories = [
     "All",
@@ -128,9 +195,7 @@ export function JobManagement() {
     };
 
     setJobs([created, ...jobs]);
-    setIsModalOpen(false);
-    setNewJob(initialJobForm);
-    setFormErrors({});
+    resetModalState();
     setSuccessMessage(`Campus drive for "${created.title}" at ${created.company} posted successfully!`);
     setTimeout(() => setSuccessMessage(""), 4500);
   };
@@ -597,7 +662,7 @@ export function JobManagement() {
       {/* Create New Job Drive Modal with Form Validation */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#011940]/60 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-[#181818] my-8">
+          <div className="w-full max-w-xl bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-[#181818] my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#011940]/10 text-[#011940] text-[10px] font-bold mb-1">
@@ -608,10 +673,7 @@ export function JobManagement() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setIsModalOpen(false);
-                  setFormErrors({});
-                }}
+                onClick={resetModalState}
                 className="text-[#64748B] hover:text-[#181818] p-1 rounded-lg hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
@@ -619,6 +681,107 @@ export function JobManagement() {
             </div>
 
             <form onSubmit={handleCreateJob} className="space-y-4" noValidate>
+              {/* Optional JD PDF Upload Section (Demo) */}
+              <div className="p-4 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[#011940] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-[#011940]" />
+                    <span>Upload Job Description (Optional)</span>
+                  </label>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#011940]/10 text-[#011940] font-semibold">
+                    PDF only
+                  </span>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handlePdfSelection(e.target.files[0]);
+                    }
+                  }}
+                  className="hidden"
+                />
+
+                {!selectedPdf ? (
+                  /* Drag and Drop Zone */
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`border-2 border-dashed rounded-xl p-5 text-center transition-all cursor-pointer group ${
+                      isDraggingPdf
+                        ? "border-[#011940] bg-[#011940]/10 ring-2 ring-[#011940]/20"
+                        : "border-[#CBD5E1] bg-white hover:border-[#011940] hover:bg-slate-50/70"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#011940]/5 text-[#011940] flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                      <UploadCloud className="w-5 h-5 text-[#011940]" />
+                    </div>
+                    <p className="text-xs font-semibold text-[#181818]">
+                      Drag and drop JD PDF here, or <span className="text-[#011940] underline">browse</span>
+                    </p>
+                    <p className="text-[11px] text-[#64748B] mt-0.5">
+                      Accepts single .pdf file (up to 10MB)
+                    </p>
+                  </div>
+                ) : (
+                  /* Selected File Display & Replace/Remove Actions */
+                  <div className="p-3 bg-white border border-[#E2E8F0] rounded-xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#011940] truncate" title={selectedPdf.name}>
+                          {selectedPdf.name}
+                        </p>
+                        <p className="text-[10px] text-[#64748B]">
+                          {(selectedPdf.size / 1024).toFixed(1)} KB • PDF attached
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-xs px-2.5 py-1 rounded-lg font-semibold bg-[#F5F7FB] border border-[#E2E8F0] text-[#011940] hover:bg-slate-200 transition-colors cursor-pointer"
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemovePdf}
+                        title="Remove PDF"
+                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Validation Error Message */}
+                {pdfError && (
+                  <p className="text-[11px] text-rose-600 flex items-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {pdfError}
+                  </p>
+                )}
+
+                {/* Demo-only disclaimer */}
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span className="leading-snug">
+                    Demo only: PDF text extraction and automatic job detail filling are not implemented yet. Please enter job details manually.
+                  </span>
+                </div>
+              </div>
+
               {/* Row 1: Title and Company */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -833,10 +996,7 @@ export function JobManagement() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setIsModalOpen(false);
-                    setFormErrors({});
-                  }}
+                  onClick={resetModalState}
                 >
                   Cancel
                 </Button>
