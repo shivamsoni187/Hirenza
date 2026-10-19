@@ -205,7 +205,7 @@ export function InterviewPrep() {
 
       const baseScore = Math.min(95, Math.max(50, 45 + Math.round((totalConceptWeight / 100) * 40) + lengthBonus));
 
-      let verdictText = "";
+      let verdictText;
       if (baseScore >= 85) {
         verdictText = "Strong response! You clearly articulated the core architectural mechanisms and key requirements.";
       } else if (baseScore >= 70) {
@@ -249,46 +249,49 @@ export function InterviewPrep() {
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-16">
       
-      {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
-        <Link to="/" className="hover:text-[#011940] transition-colors">
-          Home
-        </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <Link
-          to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
-          className="hover:text-[#011940] transition-colors"
-        >
-          {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
-        </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <span className="font-semibold text-[#011940]">Interview Preparation</span>
-      </nav>
-
-      {/* Page Header & Fast Actions */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E2E8F0]">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#011940] tracking-tight">
-            Interview Preparation
-          </h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Master real technical, system design, and behavioral interview questions curated from Tier-1 campus placement drives.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-          <Link to="/student/match-results" className="shrink-0">
-            <Button variant="outline" size="sm">
-              Match Report
-            </Button>
+      {/* Page Header Area */}
+      <div className="space-y-4">
+        {/* Breadcrumb Navigation */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
+          <Link to="/" className="hover:text-[#011940] transition-colors">
+            Home
           </Link>
-          <Link to="/student/skill-gap" className="shrink-0">
-            <Button variant="secondary" size="sm">
-              Skill Gap Matrix
-            </Button>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <Link
+            to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
+            className="hover:text-[#011940] transition-colors"
+          >
+            {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
           </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <span className="font-semibold text-[#011940]">Interview Preparation</span>
+        </nav>
+
+        {/* Page Header & Fast Actions */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E2E8F0]">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#011940] tracking-tight">
+              Interview Preparation
+            </h1>
+            <p className="text-sm text-[#64748B] mt-1">
+              Master real technical, system design, and behavioral interview questions curated from Tier-1 campus placement drives.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+            <Link to="/student/match-results" className="shrink-0">
+              <Button variant="outline" size="sm">
+                Match Report
+              </Button>
+            </Link>
+            <Link to="/student/skill-gap" className="shrink-0">
+              <Button variant="secondary" size="sm">
+                Skill Gap Matrix
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -312,20 +315,20 @@ export function InterviewPrep() {
             </div>
 
             {/* Practical Metric Tiles matching Placera standard */}
-            <div className="grid grid-cols-3 gap-3 shrink-0">
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full sm:w-auto shrink-0">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Available</span>
                 <span className="text-xl font-bold text-[#011940]">
                   {stats.total} Topics
                 </span>
               </div>
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Practiced</span>
                 <span className="text-xl font-bold text-amber-600">
                   {stats.practicedCount} / {stats.total}
                 </span>
               </div>
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Average Score</span>
                 <span className="text-xl font-bold text-emerald-600">
                   {stats.avgScore ? `${stats.avgScore}%` : "—"}
@@ -406,7 +409,7 @@ export function InterviewPrep() {
               </button>
             )}
           </div>
-          <div className="inline-flex bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0] text-xs">
+          <div className="inline-flex flex-wrap sm:flex-nowrap bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0] text-xs">
             {difficulties.map((diff) => (
               <button
                 key={diff}
@@ -767,7 +770,7 @@ export function InterviewPrep() {
           <h3 className="text-base font-bold text-[#011940]">
             Ready to close the technical gaps identified in your interview sessions?
           </h3>
-          <p className="text-xs sm:text-sm text-[#64748B] max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
             Practice scheduled coding milestones and hands-on capstones in the Adaptive Learning Roadmap.
           </p>
         </div>

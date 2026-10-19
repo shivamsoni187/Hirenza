@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -17,21 +17,11 @@ import { api } from "../services/api";
 
 export function SkillGapAnalysis() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialJobId = searchParams.get("job") || "job_01";
-  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
+  const selectedJobId = searchParams.get("job") || "job_01";
   const [addedSkills, setAddedSkills] = useState({});
   const [priorityFilter, setPriorityFilter] = useState("All");
 
-  // Keep state in sync with URL search params
-  useEffect(() => {
-    const jobParam = searchParams.get("job");
-    if (jobParam && jobParam !== selectedJobId) {
-      setSelectedJobId(jobParam);
-    }
-  }, [searchParams]);
-
   const handleJobChange = (newJobId) => {
-    setSelectedJobId(newJobId);
     setSearchParams({ job: newJobId });
   };
 
@@ -55,62 +45,65 @@ export function SkillGapAnalysis() {
   ).length;
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-16">
       
-      {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
-        <Link to="/" className="hover:text-[#011940] transition-colors">
-          Home
-        </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <Link
-          to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
-          className="hover:text-[#011940] transition-colors"
-        >
-          {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
-        </Link>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <span className="font-semibold text-[#011940]">Skill Gap Analysis</span>
-      </nav>
+      {/* Page Header Area */}
+      <div className="space-y-4">
+        {/* Breadcrumb Navigation */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B]">
+          <Link to="/" className="hover:text-[#011940] transition-colors">
+            Home
+          </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <Link
+            to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
+            className="hover:text-[#011940] transition-colors"
+          >
+            {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
+          </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <span className="font-semibold text-[#011940]">Skill Gap Analysis</span>
+        </nav>
 
-      {/* Page Header & Benchmark Selector Bar */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E2E8F0]">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#011940] tracking-tight">
-            Skill Gap Analysis
-          </h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Compare your verified profile competencies against recruitment benchmarks for campus placement drives.
-          </p>
-        </div>
-
-        {/* Target Role Selector and Match Report Link */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-          <div className="relative flex items-center bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 shadow-2xs">
-            <Briefcase className="w-4 h-4 text-[#64748B] mr-2 shrink-0" />
-            <label htmlFor="target-job-select" className="sr-only">
-              Target Role Benchmark
-            </label>
-            <select
-              id="target-job-select"
-              aria-label="Select Target Role Benchmark"
-              value={selectedJobId}
-              onChange={(e) => handleJobChange(e.target.value)}
-              className="bg-transparent text-sm font-semibold text-[#181818] outline-none cursor-pointer pr-2"
-            >
-              {mockJobs.map((job) => (
-                <option key={job.id} value={job.id}>
-                  {job.company} — {job.title}
-                </option>
-              ))}
-            </select>
+        {/* Page Header & Benchmark Selector Bar */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E2E8F0]">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#011940] tracking-tight">
+              Skill Gap Analysis
+            </h1>
+            <p className="text-sm text-[#64748B] mt-1">
+              Compare your verified profile competencies against recruitment benchmarks for campus placement drives.
+            </p>
           </div>
 
-          <Link to={`/student/match-results?job=${selectedJobId}`} className="shrink-0">
-            <Button variant="outline" size="sm">
-              View Match Report
-            </Button>
-          </Link>
+          {/* Target Role Selector and Match Report Link */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+            <div className="relative flex items-center bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 shadow-2xs">
+              <Briefcase className="w-4 h-4 text-[#64748B] mr-2 shrink-0" />
+              <label htmlFor="target-job-select" className="sr-only">
+                Target Role Benchmark
+              </label>
+              <select
+                id="target-job-select"
+                aria-label="Select Target Role Benchmark"
+                value={selectedJobId}
+                onChange={(e) => handleJobChange(e.target.value)}
+                className="bg-transparent text-sm font-semibold text-[#181818] outline-none cursor-pointer pr-2"
+              >
+                {mockJobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {job.company} — {job.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Link to={`/student/match-results?job=${selectedJobId}`} className="shrink-0">
+              <Button variant="outline" size="sm">
+                View Match Report
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -136,20 +129,20 @@ export function SkillGapAnalysis() {
             </div>
 
             {/* Practical Metric Tiles */}
-            <div className="grid grid-cols-3 gap-3 shrink-0">
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full sm:w-auto shrink-0">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Your Match</span>
                 <span className="text-xl font-bold text-[#011940]">
                   {mockSkillGap.overallMatchScore || 88}%
                 </span>
               </div>
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Critical Gaps</span>
                 <span className="text-xl font-bold text-amber-600">
                   {highPriorityCount} Skills
                 </span>
               </div>
-              <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-center shadow-2xs">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Potential Fit</span>
                 <span className="text-xl font-bold text-emerald-600">
                   +18% Lift
@@ -336,7 +329,7 @@ export function SkillGapAnalysis() {
           <h3 className="text-base font-bold text-[#011940]">
             Ready to turn these diagnostics into an active study schedule?
           </h3>
-          <p className="text-xs sm:text-sm text-[#64748B] max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
             Follow structured weekly milestones to close Docker, Vector Databases, and System Design gaps before campus recruitment deadlines.
           </p>
         </div>
