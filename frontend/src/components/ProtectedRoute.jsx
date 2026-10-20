@@ -1,13 +1,14 @@
 import { Navigate, useLocation, Outlet, Link, useNavigate } from "react-router-dom";
 import { ShieldAlert, ArrowRight, UserCheck } from "lucide-react";
-import { api } from "../services/api";
+import { api, normalizeRole, isPlacementRole } from "../services/api";
 import Button from "./Button";
 
 export function ProtectedRoute({ requiredRole, children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const token = localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
-  const userRole = api.auth.getRole();
+  const userRole = normalizeRole(api.auth.getRole());
+  const targetRequiredRole = requiredRole ? normalizeRole(requiredRole) : null;
 
   // If no auth token, redirect to login
   if (!token) {
@@ -15,15 +16,17 @@ export function ProtectedRoute({ requiredRole, children }) {
   }
 
   // If a role is required and does not match
-  if (requiredRole && userRole !== requiredRole) {
+  if (targetRequiredRole && userRole !== targetRequiredRole) {
     const currentUser = api.auth.getCurrentUser();
-    const requiredRoleLabel = requiredRole === "placement" ? "Placement Officer" : "Student";
-    const currentRoleLabel = userRole === "placement" ? "Placement Officer" : "Student";
-    const myDashboardRoute = userRole === "placement" ? "/placement/dashboard" : "/student/dashboard";
-    const switchTargetRoute = requiredRole === "placement" ? "/placement/dashboard" : "/student/dashboard";
+    const requiredIsPlacement = isPlacementRole(targetRequiredRole);
+    const userIsPlacement = isPlacementRole(userRole);
+    const requiredRoleLabel = requiredIsPlacement ? "Placement Officer" : "Student";
+    const currentRoleLabel = userIsPlacement ? "Placement Officer" : "Student";
+    const myDashboardRoute = userIsPlacement ? "/placement/dashboard" : "/student/dashboard";
+    const switchTargetRoute = requiredIsPlacement ? "/placement/dashboard" : "/student/dashboard";
 
     const handleSwitchRole = () => {
-      api.auth.switchRole(requiredRole);
+      api.auth.switchRole(targetRequiredRole);
       navigate(switchTargetRoute, { replace: true });
     };
 

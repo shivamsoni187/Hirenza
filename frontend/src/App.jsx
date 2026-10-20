@@ -1,4 +1,4 @@
-import { api } from './services/api';
+import { api, isPlacementRole } from './services/api';
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 
@@ -115,7 +115,7 @@ export function App() {
           </Route>
 
           {/* Direct Convenience Aliases */}
-          <Route path="/dashboard" element={<Navigate to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"} replace />} />
+          <Route path="/dashboard" element={<Navigate to={isPlacementRole(currentRole) ? "/placement/dashboard" : "/student/dashboard"} replace />} />
           <Route path="/resume" element={<Navigate to="/student/resume-upload" replace />} />
           <Route path="/skill-gap" element={<Navigate to="/student/skill-gap" replace />} />
           <Route path="/roadmap" element={<Navigate to="/student/roadmap" replace />} />

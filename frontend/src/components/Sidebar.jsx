@@ -11,8 +11,10 @@ import {
   Sparkles,
   Award,
 } from "lucide-react";
+import { isPlacementRole } from "../services/api";
 
 export function Sidebar({ role = "student" }) {
+  const isPlacement = isPlacementRole(role);
   const studentNavItems = [
     { label: "Overview", to: "/student/dashboard", icon: LayoutDashboard },
     { label: "Resume Analyzer", to: "/student/resume-upload", icon: FileText, badge: "AI Parsed" },
@@ -29,13 +31,13 @@ export function Sidebar({ role = "student" }) {
     { label: "AI Match Report", to: "/placement/match-results", icon: Target },
   ];
 
-  const items = role === "placement" ? placementNavItems : studentNavItems;
+  const items = isPlacement ? placementNavItems : studentNavItems;
 
   return (
     <aside className="w-64 xl:w-[268px] shrink-0 hidden md:flex flex-col border-r border-[#0f2d5c] bg-[#011940] text-white p-3.5 h-full overflow-y-auto">
       <div className="space-y-1">
         <p className="px-3 text-[11px] font-bold text-[#FBB72E] uppercase tracking-wider mb-2">
-          {role === "placement" ? "Placement Cell Command" : "Career Accelerators"}
+          {isPlacement ? "Placement Cell Command" : "Career Accelerators"}
         </p>
 
         {items.map((item) => {

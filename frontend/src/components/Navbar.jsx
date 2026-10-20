@@ -10,7 +10,7 @@ import {
   CheckCheck,
   Sparkles,
 } from "lucide-react";
-import { api } from "../services/api";
+import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "./Button";
 
 const studentInitialNotifications = [
@@ -67,12 +67,12 @@ export function Navbar({ currentRole }) {
   const [notificationOpen, setNotificationOpen] = useState(false);
 
   const [isAuthenticated, setIsAuthenticated] = useState(() => api.auth.isAuthenticated());
-  const [activeRole, setActiveRole] = useState(() => currentRole || api.auth.getRole() || "student");
+  const [activeRole, setActiveRole] = useState(() => normalizeRole(currentRole || api.auth.getRole() || "student"));
   const [user, setUser] = useState(() => api.auth.getCurrentUser());
 
   const [notifications, setNotifications] = useState(() => {
     const role = currentRole || api.auth.getRole() || "student";
-    return role === "placement" ? placementInitialNotifications : studentInitialNotifications;
+    return isPlacementRole(role) ? placementInitialNotifications : studentInitialNotifications;
   });
 
   const notificationRef = useRef(null);
@@ -84,13 +84,23 @@ export function Navbar({ currentRole }) {
     const handleAuthChange = () => {
       const isAuth = api.auth.isAuthenticated();
       setIsAuthenticated(isAuth);
-      const updatedRole = currentRole || api.auth.getRole() || "student";
+      const updatedRole = normalizeRole(currentRole || api.auth.getRole() || "student");
       setActiveRole(updatedRole);
       setUser(api.auth.getCurrentUser());
-      setNotifications(updatedRole === "placement" ? placementInitialNotifications : studentInitialNotifications);
+      setNotifications(isPlacementRole(updatedRole) ? placementInitialNotifications : studentInitialNotifications);
     };
 
     handleAuthChange();
+
+    if (api.auth.isAuthenticated()) {
+      api.auth.fetchMe().then((me) => {
+        if (me) {
+          setUser(me);
+          setActiveRole(normalizeRole(me.role));
+        }
+      }).catch(() => {});
+    }
+
     window.addEventListener("placera_auth_change", handleAuthChange);
     window.addEventListener("storage", handleAuthChange);
 
@@ -145,7 +155,7 @@ export function Navbar({ currentRole }) {
     navigate("/");
   };
 
-  const dashboardRoute = activeRole === "placement" ? "/placement/dashboard" : "/student/dashboard";
+  const dashboardRoute = isPlacementRole(activeRole) ? "/placement/dashboard" : "/student/dashboard";
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#0f2d5c] bg-[#011940] text-white shadow-md">
@@ -431,7 +441,7 @@ export function Navbar({ currentRole }) {
                     />
                     <div className="hidden sm:flex flex-col text-left">
                       <span className="text-xs font-semibold text-white leading-tight">{user.name}</span>
-                      <span className="text-[10px] text-[#FBB72E] capitalize font-medium">{activeRole === "placement" ? "Placement Officer" : "Student"}</span>
+                      <span className="text-[10px] text-[#FBB72E] capitalize font-medium">{isPlacementRole(activeRole) ? "Placement Officer" : "Student"}</span>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
                   </button>
