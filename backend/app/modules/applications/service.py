@@ -9,10 +9,40 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.modules.applications.models import Application
-from app.modules.applications.schemas import ApplicationCreate, ApplicationRead
+from app.modules.applications.schemas import (
+    ApplicationCreate,
+    ApplicationRead,
+    ApplicationStatusUpdate,
+)
 from app.modules.jobs.models import JobDrive
 from app.modules.resumes.models import Resume
 from app.modules.users.models import StudentProfile, User
+
+
+# Canonical database status constraint values:
+# status IN ('APPLIED', 'UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'REJECTED')
+VALID_APPLICATION_STATUSES = {
+    "APPLIED",
+    "UNDER_REVIEW",
+    "SHORTLISTED",
+    "INTERVIEW_SCHEDULED",
+    "SELECTED",
+    "REJECTED",
+}
+
+STATUS_NORMALIZATION_MAP = {
+    "applied": "APPLIED",
+    "under review": "UNDER_REVIEW",
+    "under_review": "UNDER_REVIEW",
+    "under-review": "UNDER_REVIEW",
+    "shortlisted": "SHORTLISTED",
+    "interview scheduled": "INTERVIEW_SCHEDULED",
+    "interview_scheduled": "INTERVIEW_SCHEDULED",
+    "interview-scheduled": "INTERVIEW_SCHEDULED",
+    "interview": "INTERVIEW_SCHEDULED",
+    "selected": "SELECTED",
+    "rejected": "REJECTED",
+}
 
 
 class ApplicationService:
@@ -237,6 +267,71 @@ class ApplicationService:
         return results
 
     @staticmethod
+    def update_application_status(
+        db: Session,
+        application_id: uuid.UUID,
+        payload: ApplicationStatusUpdate,
+        current_user: User,
+    ) -> ApplicationRead:
+        """Updates candidate application pipeline status and optional officer notes.
+
+        Guarded by placement officer authorization dependency at router level.
+        Validates status against canonical database constraint ('APPLIED', 'UNDER_REVIEW',
+        'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'SELECTED', 'REJECTED').
+        """
+        # 1. Enforce placement officer authorization at service level (defense-in-depth)
+        if getattr(current_user, "role", None) != "placement_officer":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access forbidden: placement officer role privileges required.",
+            )
+
+        # 2. Retrieve the target application
+        app = (
+            db.query(Application)
+            .options(
+                joinedload(Application.job_drive),
+                joinedload(Application.resume),
+                joinedload(Application.student).joinedload(User.student_profile),
+            )
+            .filter(Application.id == application_id)
+            .first()
+        )
+        if not app:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Application '{application_id}' not found.",
+            )
+
+        # 3. Validate and normalize status against project database constraints
+        raw_status = (payload.status or "").strip()
+        normalized_status = STATUS_NORMALIZATION_MAP.get(raw_status.lower(), raw_status.upper())
+        if normalized_status not in VALID_APPLICATION_STATUSES:
+            valid_list = ", ".join(sorted(VALID_APPLICATION_STATUSES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid application status '{payload.status}'. Allowed values are: {valid_list}.",
+            )
+
+        # 4. Persist status update and update timestamp
+        app.status = normalized_status
+        if payload.officer_notes is not None:
+            app.officer_notes = payload.officer_notes
+        app.updated_at = datetime.now(timezone.utc)
+
+        db.commit()
+        db.refresh(app)
+
+        profile = app.student.student_profile if app.student else None
+        return ApplicationService._to_application_read(
+            app,
+            job=app.job_drive,
+            student=app.student,
+            profile=profile,
+            resume=app.resume,
+        )
+
+    @staticmethod
     def _to_application_read(
         app: Application,
         job: Optional[JobDrive] = None,
@@ -252,6 +347,7 @@ class ApplicationService:
             resume_id=app.resume_id,
             status=app.status,
             match_score_snapshot=app.match_score_snapshot,
+            officer_notes=app.officer_notes,
             applied_at=app.applied_at,
             updated_at=app.updated_at,
             job_title=job.title if job else None,

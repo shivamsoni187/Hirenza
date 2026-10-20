@@ -19,6 +19,7 @@ class ApplicationRead(BaseModel):
     resume_id: uuid.UUID
     status: str
     match_score_snapshot: Optional[Decimal] = None
+    officer_notes: Optional[str] = None
     applied_at: datetime
     updated_at: datetime
 
