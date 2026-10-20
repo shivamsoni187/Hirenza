@@ -268,18 +268,55 @@ export const api = {
     },
 
     async uploadResume(file) {
-      await simulateDelay(900);
-      return {
-        success: true,
-        fileName: file.name,
-        parsedSkills: [
-          'React', 'JavaScript', 'Python', 'FastAPI', 'PostgreSQL', 
-          'Tailwind CSS', 'Docker', 'Git', 'REST APIs', 'Node.js'
-        ],
-        experienceScore: 92,
-        readinessScore: 88,
-        uploadDate: new Date().toISOString(),
-      };
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/resumes/upload`, {
+          method: 'POST',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: formData,
+        });
+
+        if (!res.ok) {
+          let errorMsg = 'Failed to upload and parse resume.';
+          try {
+            const errData = await res.json();
+            if (errData && errData.detail) {
+              errorMsg = typeof errData.detail === 'string'
+                ? errData.detail
+                : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+            }
+          } catch {
+            // fallback
+          }
+          throw new Error(errorMsg);
+        }
+
+        const data = await res.json();
+        const r = data.resume;
+        return {
+          success: true,
+          fileName: r.file_name,
+          parsedSkills: r.extracted_skills || [],
+          atsScore: r.ats_score,
+          cgpaDetected: r.detected_cgpa ? `${r.detected_cgpa} / 10.0` : null,
+          educationDetected: r.detected_education || 'Engineering Degree',
+          experienceSummary: r.experience_summary || 'Extracted technical background and academic profile.',
+          uploadDate: new Date(r.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+          resumeId: r.id,
+        };
+      } catch (err) {
+        console.warn('Real resume upload endpoint failed or offline, falling back:', err.message);
+        throw err;
+      }
+    },
+
+    async getMyResumes() {
+      return await request('/resumes/my');
     },
 
     async getSkillGap(roleTarget) {
@@ -299,31 +336,196 @@ export const api = {
 
   // Job management services
   jobs: {
-    async getAll() {
-      const live = await request('/jobs');
-      if (live) return live;
+    async getAll(params = {}) {
+      const query = new URLSearchParams();
+      if (params.category && params.category !== 'All') query.append('category', params.category);
+      if (params.status && params.status !== 'All') query.append('status', params.status);
+      if (params.search) query.append('search', params.search);
+      const qs = query.toString() ? `?${query.toString()}` : '';
+
+      const live = await request(`/jobs${qs}`);
+      if (live && Array.isArray(live)) {
+        return live.map((j) => ({
+          ...j,
+          salary: j.salary_range || j.salary,
+          salaryRange: j.salary_range || j.salary,
+          skillsRequired: j.skills_required || j.skills || [],
+          applicantsCount: j.applicants_count ?? j.applicants ?? 0,
+          shortlistedCount: j.shortlistedCount ?? Math.floor((j.applicants_count || 0) * 0.3),
+          minCgpa: j.min_cgpa ?? 7.0,
+          type: j.employment_type || j.type || 'Full-Time',
+          logo: j.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+        }));
+      }
       await simulateDelay(300);
       return mockJobs;
     },
 
     async getById(id) {
       const live = await request(`/jobs/${id}`);
-      if (live) return live;
+      if (live && live.id) {
+        return {
+          ...live,
+          salary: live.salary_range || live.salary,
+          skillsRequired: live.skills_required || live.skills || [],
+          applicantsCount: live.applicants_count ?? live.applicants ?? 0,
+          minCgpa: live.min_cgpa ?? 7.0,
+          type: live.employment_type || live.type || 'Full-Time',
+          logo: live.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+        };
+      }
       await simulateDelay(200);
       return mockJobs.find((j) => j.id === id) || mockJobs[0];
     },
 
     async create(newJob) {
-      await simulateDelay(400);
-      const created = {
-        id: `job_${Date.now()}`,
-        applicantsCount: 0,
-        shortlistedCount: 0,
-        status: 'Active',
-        matchScore: 85,
-        ...newJob,
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const payload = {
+        title: (newJob.title || '').trim(),
+        company: (newJob.company || '').trim(),
+        company_logo_url: newJob.logo || newJob.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+        location: (newJob.location || 'Bengaluru, India').trim(),
+        employment_type: newJob.type || newJob.employment_type || 'Full-Time',
+        category: newJob.category || 'Software Development',
+        salary_range: (newJob.salary || newJob.salary_range || '₹12 - ₹18 LPA').trim(),
+        min_cgpa: parseFloat(newJob.minCgpa ?? newJob.min_cgpa ?? 7.0) || 7.0,
+        deadline: newJob.deadline || '2026-12-31',
+        skills_required: Array.isArray(newJob.skillsRequired)
+          ? newJob.skillsRequired
+          : (newJob.skillsRequired || '').split(',').map((s) => s.trim()).filter(Boolean),
+        description: (newJob.description || 'Campus recruitment drive open for eligible students.').trim(),
       };
-      return created;
+
+      const res = await fetch(`${API_BASE_URL}/jobs/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to create campus job drive.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      const saved = await res.json();
+      return {
+        ...saved,
+        salary: saved.salary_range,
+        skillsRequired: saved.skills_required,
+        applicantsCount: saved.applicants_count,
+        minCgpa: saved.min_cgpa,
+        type: saved.employment_type,
+        logo: saved.company_logo_url,
+      };
+    },
+
+    async updateStatus(jobId, nextStatus) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const res = await fetch(`${API_BASE_URL}/jobs/${jobId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ status: nextStatus.toUpperCase() }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to update job status.';
+        try {
+          const errData = await res.json();
+          if (errData?.detail) {
+            errorMsg = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      const updated = await res.json();
+      return {
+        ...updated,
+        salary: updated.salary_range,
+        skillsRequired: updated.skills_required,
+        applicantsCount: updated.applicants_count,
+        status: updated.status.charAt(0).toUpperCase() + updated.status.slice(1).toLowerCase(),
+      };
+    },
+
+    async extractJd(file) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch(`${API_BASE_URL}/jobs/extract-jd`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to extract text from JD PDF.');
+      }
+      return await res.json();
+    },
+  },
+
+  // Student application submission & review
+  applications: {
+    async apply(jobId, resumeId = null) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const res = await fetch(`${API_BASE_URL}/applications/apply`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          job_id: jobId,
+          resume_id: resumeId || null,
+        }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to submit application.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
+    },
+
+    async getMyApplications() {
+      return await request('/applications/my');
+    },
+
+    async getJobApplications(jobId) {
+      return await request(`/applications/job/${jobId}`);
     },
   },
 

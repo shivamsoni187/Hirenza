@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
@@ -18,17 +18,21 @@ import {
   UploadCloud,
   FileText,
   Trash2,
+  RefreshCw,
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockJobs } from "../data/mockData";
+import { api } from "../services/api";
 
 export function JobManagement() {
   const [jobs, setJobs] = useState(mockJobs);
+  const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("All");
   const [filterStatus, setFilterStatus] = useState("All");
   const [viewMode, setViewMode] = useState("table"); // 'table' or 'grid'
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
   // New Job Form State
@@ -48,14 +52,38 @@ export function JobManagement() {
   const [newJob, setNewJob] = useState(initialJobForm);
   const [formErrors, setFormErrors] = useState({});
 
-  // Optional JD PDF Upload State (Demo)
+  // Optional JD PDF Upload State
   const [selectedPdf, setSelectedPdf] = useState(null);
   const [pdfError, setPdfError] = useState("");
+  const [pdfSuccess, setPdfSuccess] = useState("");
+  const [isExtractingPdf, setIsExtractingPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const fileInputRef = useRef(null);
 
-  const handlePdfSelection = (file) => {
+  useEffect(() => {
+    let isMounted = true;
+    async function loadJobs() {
+      setIsLoadingJobs(true);
+      try {
+        const liveJobs = await api.jobs.getAll();
+        if (isMounted && Array.isArray(liveJobs) && liveJobs.length > 0) {
+          setJobs(liveJobs);
+        }
+      } catch (err) {
+        console.warn("Could not load backend jobs, keeping mock data:", err);
+      } finally {
+        if (isMounted) setIsLoadingJobs(false);
+      }
+    }
+    loadJobs();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handlePdfSelection = async (file) => {
     setPdfError("");
+    setPdfSuccess("");
     if (!file) return;
 
     const isPdf =
@@ -67,7 +95,32 @@ export function JobManagement() {
       return;
     }
 
+    if (file.size > 5 * 1024 * 1024) {
+      setPdfError("JD PDF must be less than 5MB.");
+      return;
+    }
+
     setSelectedPdf(file);
+    setIsExtractingPdf(true);
+    try {
+      const extracted = await api.jobs.extractJd(file);
+      if (extracted) {
+        setNewJob((prev) => ({
+          ...prev,
+          title: extracted.suggested_title || prev.title,
+          company: extracted.suggested_company || prev.company,
+          skillsRequired: extracted.suggested_skills && extracted.suggested_skills.length > 0
+            ? extracted.suggested_skills.join(", ")
+            : prev.skillsRequired,
+          description: extracted.extracted_summary || prev.description,
+        }));
+        setPdfSuccess("Job details auto-extracted from JD PDF!");
+      }
+    } catch (err) {
+      console.warn("JD extraction note:", err.message);
+    } finally {
+      setIsExtractingPdf(false);
+    }
   };
 
   const handleDragOver = (e) => {
@@ -95,6 +148,7 @@ export function JobManagement() {
     }
     setSelectedPdf(null);
     setPdfError("");
+    setPdfSuccess("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -106,6 +160,8 @@ export function JobManagement() {
     setFormErrors({});
     setSelectedPdf(null);
     setPdfError("");
+    setPdfSuccess("");
+    setIsExtractingPdf(false);
     setIsDraggingPdf(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -166,49 +222,41 @@ export function JobManagement() {
     return Object.keys(errors).length === 0;
   };
 
-  const handleCreateJob = (e) => {
+  const handleCreateJob = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
+    setIsSubmitting(true);
 
-    const parsedSkills = newJob.skillsRequired
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-
-    const created = {
-      id: `job_${Date.now()}`,
-      title: newJob.title.trim(),
-      company: newJob.company.trim(),
-      logo: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
-      location: newJob.location.trim(),
-      salary: newJob.salary.trim(),
-      type: newJob.type,
-      category: newJob.category,
-      deadline: newJob.deadline,
-      applicantsCount: 0,
-      shortlistedCount: 0,
-      status: "Active",
-      skillsRequired: parsedSkills.length > 0 ? parsedSkills : ["Software Engineering"],
-      description: newJob.description.trim() || "Campus recruitment drive open for eligible engineering candidates.",
-      minCgpa: parseFloat(newJob.minCgpa) || 7.0,
-      matchScore: 90,
-    };
-
-    setJobs([created, ...jobs]);
-    resetModalState();
-    setSuccessMessage(`Campus drive for "${created.title}" at ${created.company} posted successfully!`);
-    setTimeout(() => setSuccessMessage(""), 4500);
+    try {
+      const created = await api.jobs.create(newJob);
+      setJobs([created, ...jobs]);
+      resetModalState();
+      setSuccessMessage(`Campus drive for "${created.title}" at ${created.company} posted successfully!`);
+      setTimeout(() => setSuccessMessage(""), 4500);
+    } catch (err) {
+      setFormErrors({ submit: err.message || "Failed to create campus job drive." });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleToggleStatus = (jobId) => {
+  const handleToggleStatus = async (jobId) => {
     const currentJob = jobs.find((j) => j.id === jobId);
-    const nextStatus = currentJob?.status === "Active" ? "Closed" : "Active";
+    if (!currentJob) return;
+    const nextStatus = currentJob.status.toLowerCase() === "active" ? "Closed" : "Active";
 
-    setJobs((prevJobs) =>
-      prevJobs.map((j) => (j.id === jobId ? { ...j, status: nextStatus } : j))
-    );
-
-    if (currentJob) {
+    try {
+      const updated = await api.jobs.updateStatus(jobId, nextStatus);
+      setJobs((prevJobs) =>
+        prevJobs.map((j) => (j.id === jobId ? { ...j, status: updated.status } : j))
+      );
+      setSuccessMessage(`Drive "${currentJob.title}" status changed to ${updated.status}.`);
+      setTimeout(() => setSuccessMessage(""), 3500);
+    } catch (err) {
+      // Local fallback for offline mode
+      setJobs((prevJobs) =>
+        prevJobs.map((j) => (j.id === jobId ? { ...j, status: nextStatus } : j))
+      );
       setSuccessMessage(`Drive "${currentJob.title}" status changed to ${nextStatus}.`);
       setTimeout(() => setSuccessMessage(""), 3500);
     }
@@ -773,13 +821,27 @@ export function JobManagement() {
                   </p>
                 )}
 
-                {/* Demo-only disclaimer */}
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <span className="leading-snug">
-                    Demo only: PDF text extraction and automatic job detail filling are not implemented yet. Please enter job details manually.
-                  </span>
-                </div>
+                {/* Extraction feedback or status */}
+                {isExtractingPdf && (
+                  <div className="p-2.5 rounded-xl bg-[#011940]/10 border border-[#011940]/20 text-[#011940] text-[11px] flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-[#011940]" />
+                    <span className="font-semibold">Extracting job requirements, skills, and summary from JD PDF...</span>
+                  </div>
+                )}
+                {pdfSuccess && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="font-semibold">{pdfSuccess}</span>
+                  </div>
+                )}
+                {!isExtractingPdf && !pdfSuccess && (
+                  <div className="p-2.5 rounded-xl bg-[#F5F7FB] border border-[#E2E8F0] text-[#64748B] text-[11px] flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FBB72E] shrink-0 mt-0.5" />
+                    <span className="leading-snug">
+                      AI Assist: Upload a Job Description PDF to automatically extract job title, company, skills, and summary.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Row 1: Title and Company */}
@@ -991,17 +1053,33 @@ export function JobManagement() {
                 />
               </div>
 
+              {/* Form Submission Error */}
+              {formErrors.submit && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formErrors.submit}</span>
+                </div>
+              )}
+
               {/* Form Action Buttons */}
               <div className="pt-3 border-t border-[#E2E8F0] flex justify-end gap-3">
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={resetModalState}
+                  disabled={isSubmitting}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="sm" icon={PlusCircle}>
-                  Publish Campus Drive
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  icon={isSubmitting ? RefreshCw : PlusCircle}
+                  disabled={isSubmitting}
+                  className={isSubmitting ? "opacity-75 cursor-not-allowed" : ""}
+                >
+                  {isSubmitting ? "Publishing..." : "Publish Campus Drive"}
                 </Button>
               </div>
             </form>

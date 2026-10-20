@@ -51,3 +51,6 @@ coverage.xml
 .DS_Store
 .idea/
 .vscode/
+
+# Local file storage
+storage/
