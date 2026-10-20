@@ -9,7 +9,7 @@ import {
   ArrowRight,
   AlertCircle,
 } from "lucide-react";
-import { api } from "../services/api";
+import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "../components/Button";
 
 export function Register() {
@@ -41,11 +41,11 @@ export function Register() {
     setError("");
 
     try {
-      await api.auth.register({ ...formData, role });
-      const targetPath = role === "placement" ? "/placement/dashboard" : "/student/dashboard";
+      await api.auth.register({ ...formData, role: normalizeRole(role) });
+      const targetPath = isPlacementRole(role) ? "/placement/dashboard" : "/student/dashboard";
       navigate(targetPath, { replace: true });
-    } catch {
-      setError("Registration failed. Please try again.");
+    } catch (err) {
+      setError(err?.message || "Registration failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -77,7 +77,7 @@ export function Register() {
               type="button"
               onClick={() => setRole("student")}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all ${
-                role === "student"
+                !isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
                   : "text-[#64748B] hover:text-[#011940]"
               }`}
@@ -87,9 +87,9 @@ export function Register() {
             </button>
             <button
               type="button"
-              onClick={() => setRole("placement")}
+              onClick={() => setRole("placement_officer")}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all ${
-                role === "placement"
+                isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
                   : "text-[#64748B] hover:text-[#011940]"
               }`}

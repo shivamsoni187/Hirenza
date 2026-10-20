@@ -11,7 +11,7 @@ import {
   Info,
   KeyRound,
 } from "lucide-react";
-import { api } from "../services/api";
+import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "../components/Button";
 
 export function Login() {
@@ -20,9 +20,9 @@ export function Login() {
   const location = useLocation();
 
   const initialRole = searchParams.get("role") || location.state?.role || "student";
-  const isPlacement = initialRole === "placement";
+  const isPlacement = isPlacementRole(initialRole);
 
-  const [role, setRole] = useState(isPlacement ? "placement" : "student");
+  const [role, setRole] = useState(isPlacement ? "placement_officer" : "student");
   const [email, setEmail] = useState(isPlacement ? "priya.nair@placera.edu" : "aarav.sharma@placera.edu");
   const [password, setPassword] = useState(isPlacement ? "admin2026" : "password123");
   const [isLoading, setIsLoading] = useState(false);
@@ -36,8 +36,10 @@ export function Login() {
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
   const handleQuickFill = (targetRole) => {
-    setRole(targetRole);
-    if (targetRole === "student") {
+    const isTargetPlacement = isPlacementRole(targetRole);
+    const normalized = isTargetPlacement ? "placement_officer" : "student";
+    setRole(normalized);
+    if (!isTargetPlacement) {
       setEmail("aarav.sharma@placera.edu");
       setPassword("password123");
     } else {
@@ -75,11 +77,11 @@ export function Login() {
     setError("");
 
     try {
-      await api.auth.login({ email, password, role });
-      const targetPath = role === "placement" ? "/placement/dashboard" : "/student/dashboard";
+      await api.auth.login({ email, password, role: normalizeRole(role) });
+      const targetPath = isPlacementRole(role) ? "/placement/dashboard" : "/student/dashboard";
       navigate(targetPath, { replace: true });
-    } catch {
-      setError("Invalid credentials. Please try again.");
+    } catch (err) {
+      setError(err?.message || "Invalid credentials. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -147,7 +149,7 @@ export function Login() {
               type="button"
               onClick={() => handleQuickFill("student")}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                role === "student"
+                !isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
                   : "text-[#64748B] hover:text-[#011940]"
               }`}
@@ -157,9 +159,9 @@ export function Login() {
             </button>
             <button
               type="button"
-              onClick={() => handleQuickFill("placement")}
+              onClick={() => handleQuickFill("placement_officer")}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                role === "placement"
+                isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
                   : "text-[#64748B] hover:text-[#011940]"
               }`}
@@ -252,7 +254,7 @@ export function Login() {
                 icon={ArrowRight}
                 iconPosition="right"
               >
-                Sign In as {role === "placement" ? "Placement Officer" : "Student"}
+                Sign In as {isPlacementRole(role) ? "Placement Officer" : "Student"}
               </Button>
             </div>
           </form>

@@ -18,7 +18,7 @@ export const mockOfficerUser = {
   id: "usr_202",
   name: "Dr. Priya Nandakumar",
   email: "priya.nair@placera.edu",
-  role: "placement",
+  role: "placement_officer",
   avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
   college: "National Institute of Technology",
   department: "Corporate Relations & Placement Cell",
