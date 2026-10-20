@@ -31,11 +31,25 @@ async function request(endpoint, options = {}) {
     });
 
     if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
+      let errorMsg = `API error: ${response.status} ${response.statusText}`;
+      try {
+        const errorData = await response.json();
+        if (errorData && errorData.detail) {
+          errorMsg = typeof errorData.detail === 'string'
+            ? errorData.detail
+            : (errorData.detail[0]?.msg || JSON.stringify(errorData.detail));
+        }
+      } catch {
+        // use fallback errorMsg
+      }
+      throw new Error(errorMsg);
     }
 
     return await response.json();
   } catch (error) {
+    if (options.throwOnError) {
+      throw error;
+    }
     console.warn(`Backend endpoint ${endpoint} unavailable, falling back to mock fixtures. (${error.message})`);
     return null;
   }
@@ -622,11 +636,16 @@ export const api = {
 
   // Placement analytics
   analytics: {
-    async getPlacementStats() {
-      const live = await request('/analytics/placement-stats');
-      if (live) return live;
-      await simulateDelay(350);
-      return mockPlacementStats;
+    async getPlacementStats(options = {}) {
+      try {
+        return await request('/analytics/placement-stats', { throwOnError: true, ...options });
+      } catch (err) {
+        if (options.useFallback) {
+          await simulateDelay(350);
+          return mockPlacementStats;
+        }
+        throw err;
+      }
     },
   },
 };

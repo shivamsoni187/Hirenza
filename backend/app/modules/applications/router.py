@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.modules.applications.schemas import ApplicationCreate, ApplicationRead
+from app.modules.applications.schemas import (
+    ApplicationCreate,
+    ApplicationRead,
+    ApplicationStatusUpdate,
+)
 from app.modules.applications.service import ApplicationService
 from app.modules.auth.dependencies import (
     get_current_user,
@@ -86,3 +90,25 @@ def get_job_applications(
 ) -> List[ApplicationRead]:
     """Retrieves all applicant submissions for a job drive."""
     return ApplicationService.get_job_applications(db, job_id)
+
+
+@router.patch(
+    "/{application_id}/status",
+    response_model=ApplicationRead,
+    status_code=status.HTTP_200_OK,
+    summary="Update application status (Placement Officer)",
+    description="Updates candidate application pipeline status and optional officer notes. Requires placement officer privileges.",
+)
+def update_application_status(
+    application_id: uuid.UUID,
+    payload: ApplicationStatusUpdate,
+    current_user: User = Depends(require_placement_officer),
+    db: Session = Depends(get_db),
+) -> ApplicationRead:
+    """Updates candidate application pipeline status and optional officer notes."""
+    return ApplicationService.update_application_status(
+        db=db,
+        application_id=application_id,
+        payload=payload,
+        current_user=current_user,
+    )
