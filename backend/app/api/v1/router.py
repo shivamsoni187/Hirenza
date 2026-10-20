@@ -70,15 +70,23 @@ def database_readiness(db: Session = Depends(get_db)):
 
 # Include real authentication router
 api_router.include_router(auth_module_router, prefix="/auth", tags=["Authentication"])
+
+# Real domain modules (Ashish's ownership: Resumes, Job Drives, Applications)
+api_router.include_router(resumes_module_router)
+api_router.include_router(jobs_module_router)
+api_router.include_router(applications_module_router)
+
+# Preserved endpoints for teammate integration
 api_router.include_router(legacy_students.router, prefix="/students", tags=["Students"])
-api_router.include_router(legacy_jobs.router, prefix="/jobs", tags=["Jobs & Drives"])
 api_router.include_router(legacy_candidates.router, prefix="/candidates", tags=["Candidates"])
 api_router.include_router(legacy_matches.router, prefix="/matches", tags=["Matching & Vectors"])
 api_router.include_router(legacy_analytics.router, prefix="/analytics", tags=["Analytics"])
+api_router.include_router(legacy_jobs.router, prefix="/legacy/jobs", tags=["Legacy Jobs - Mocks"])
 
-# Include domain module routes (modular architecture)
+# Include domain module routes (modular architecture & status probes)
 api_router.include_router(users_module_router, prefix="/modules", tags=["Modules - Users"])
 api_router.include_router(resumes_module_router, prefix="/modules", tags=["Modules - Resumes"])
+api_router.include_router(jobs_module_router, prefix="/modules", tags=["Modules - Jobs"])
 api_router.include_router(student_progress_module_router, prefix="/modules", tags=["Modules - Student Progress"])
 api_router.include_router(applications_module_router, prefix="/modules", tags=["Modules - Applications"])
 api_router.include_router(matching_module_router, prefix="/modules", tags=["Modules - Matching"])

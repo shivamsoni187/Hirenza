@@ -22,7 +22,12 @@ class ResumeRead(ResumeBase):
     detected_cgpa: Optional[Decimal] = None
     detected_education: Optional[str] = None
     experience_summary: Optional[str] = None
+    is_active_resume: bool = False
     created_at: datetime
-    # Note: private storage_key and raw_text are deliberately withheld from public schema
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ResumeUploadResponse(BaseModel):
+    message: str
+    resume: ResumeRead

@@ -3,22 +3,22 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional
-from pydantic import BaseModel, ConfigDict
+from typing import List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class JobDriveBase(BaseModel):
-    title: str
-    company: str
+    title: str = Field(..., min_length=2, max_length=200)
+    company: str = Field(..., min_length=2, max_length=200)
     company_logo_url: Optional[str] = None
-    location: str
+    location: str = Field(..., min_length=2, max_length=200)
     employment_type: str = "Full-Time"
-    category: str
-    salary_range: str
-    min_cgpa: Decimal = Decimal("0.00")
+    category: str = "Software Development"
+    salary_range: str = Field(..., min_length=2, max_length=100)
+    min_cgpa: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("10.00"))
     deadline: date
     skills_required: List[str] = []
-    description: str
+    description: str = Field(..., min_length=5)
 
 
 class JobDriveCreate(JobDriveBase):
@@ -29,9 +29,9 @@ class JobDriveRead(JobDriveBase):
     id: uuid.UUID
     created_by_officer_id: uuid.UUID
     status: str
+    applicants_count: int = 0
     created_at: datetime
     updated_at: datetime
-    # Note: jd_storage_key is withheld from public response
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -49,3 +49,14 @@ class JobDriveUpdate(BaseModel):
     skills_required: Optional[List[str]] = None
     description: Optional[str] = None
     status: Optional[str] = None
+
+
+class JobStatusUpdate(BaseModel):
+    status: Literal["ACTIVE", "REVIEWING", "CLOSED", "DRAFT"]
+
+
+class JDExtractResponse(BaseModel):
+    suggested_title: Optional[str] = None
+    suggested_company: Optional[str] = None
+    suggested_skills: List[str] = []
+    extracted_summary: Optional[str] = None
