@@ -660,3 +660,118 @@ def test_parse_salary_range_unit():
     assert parse_salary_range("") is None
     assert parse_salary_range(None) is None
     assert parse_salary_range("TBD") is None
+
+
+# -----------------------------------------------------------------------------
+# 9. Placement Activity Stream Tests
+# -----------------------------------------------------------------------------
+
+
+def test_recent_activity_returns_latest_applications(client: TestClient, analytics_seed_data):
+    """Verifies that an authorized placement officer can retrieve recent candidate applications."""
+    headers = {"Authorization": f"Bearer {analytics_seed_data['officer_token']}"}
+    response = client.get("/api/v1/analytics/recent-activity", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+
+    assert isinstance(data, list)
+    # analytics_seed_data provisions 5 applications
+    assert len(data) == 5
+
+    required_fields = {"id", "name", "department", "targetJob", "status", "appliedDate", "timestamp"}
+    for item in data:
+        assert required_fields.issubset(item.keys()), f"Missing fields in activity item: {item}"
+        assert item["name"] in ["Aarav Sharma", "Ananya Iyer", "Rohan Verma", "Kavya Nair"]
+        assert item["department"] in ["Computer Science", "Electronics"]
+        assert item["targetJob"] in ["Cloud Engineer", "AI Engineer", "Backend Dev", "Hardware / Firmware"]
+        assert item["status"] in ["Selected", "Rejected", "Under Review", "Shortlisted", "Interview Scheduled"]
+        assert item["timestamp"] is not None
+
+    # Verify deterministic ordering by timestamp descending
+    timestamps = [item["timestamp"] for item in data]
+    assert timestamps == sorted(timestamps, reverse=True)
+
+
+def test_recent_activity_student_denied(client: TestClient, auth_tokens):
+    """Verifies that students are denied with HTTP 403 and unauthenticated users with HTTP 401."""
+    # 1. Student access rejected with HTTP 403 Forbidden
+    headers = {"Authorization": f"Bearer {auth_tokens['student_token']}"}
+    response = client.get("/api/v1/analytics/recent-activity", headers=headers)
+    assert response.status_code == 403
+    assert "placement officer" in response.json()["detail"].lower()
+
+    # 2. Unauthenticated access rejected with HTTP 401 Unauthorized
+    unauth_response = client.get("/api/v1/analytics/recent-activity")
+    assert unauth_response.status_code == 401
+
+
+def test_recent_activity_empty_database(client: TestClient, auth_tokens):
+    """Verifies that when no applications exist, an empty list is returned safely."""
+    db = SessionLocal()
+    db.query(Application).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+    headers = {"Authorization": f"Bearer {auth_tokens['officer_token']}"}
+    response = client.get("/api/v1/analytics/recent-activity", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+# -----------------------------------------------------------------------------
+# 10. Cohort & Department Filtering Tests
+# -----------------------------------------------------------------------------
+
+
+def test_analytics_graduation_year_filter(client: TestClient, analytics_seed_data):
+    """Verifies that graduation_year query parameter filters analytics consistently."""
+    headers = {"Authorization": f"Bearer {analytics_seed_data['officer_token']}"}
+
+    # 1. Matching batch: 2026 (all 5 profiled students belong to 2026)
+    res_2026 = client.get("/api/v1/analytics/placement-stats?graduation_year=2026", headers=headers)
+    assert res_2026.status_code == 200
+    data_2026 = res_2026.json()
+    assert data_2026["registeredStudents"] == 5
+    assert data_2026["totalStudents"] == 5
+    assert data_2026["placedStudents"] == 3
+    assert data_2026["offersMade"] == 4
+    assert data_2026["placementRate"] == 60.0
+    assert len(data_2026["departmentBreakdown"]) == 2
+
+    # 2. Non-matching batch: 2029 (no students exist in 2029 cohort)
+    res_2029 = client.get("/api/v1/analytics/placement-stats?graduation_year=2029", headers=headers)
+    assert res_2029.status_code == 200
+    data_2029 = res_2029.json()
+    assert data_2029["registeredStudents"] == 0
+    assert data_2029["totalStudents"] == 0
+    assert data_2029["placedStudents"] == 0
+    assert data_2029["offersMade"] == 0
+    assert data_2029["placementRate"] == 0.0
+    assert data_2029["departmentBreakdown"] == []
+    assert data_2029["averagePackage"] is None
+
+    # 3. Department filter: Computer Science (3 registered students, 2 placed, 3 offers)
+    res_cs = client.get("/api/v1/analytics/placement-stats?department=Computer%20Science", headers=headers)
+    assert res_cs.status_code == 200
+    data_cs = res_cs.json()
+    assert data_cs["registeredStudents"] == 3
+    assert data_cs["totalStudents"] == 3
+    assert data_cs["placedStudents"] == 2
+    assert data_cs["offersMade"] == 3
+    assert data_cs["placementRate"] == 66.7
+    assert len(data_cs["departmentBreakdown"]) == 1
+    assert data_cs["departmentBreakdown"][0]["dept"] == "Computer Science"
+
+    # 4. Combined cohort & department filter: 2026 Electronics (2 registered students, 1 placed, 1 offer)
+    res_ece = client.get(
+        "/api/v1/analytics/placement-stats?graduation_year=2026&department=Electronics",
+        headers=headers,
+    )
+    assert res_ece.status_code == 200
+    data_ece = res_ece.json()
+    assert data_ece["registeredStudents"] == 2
+    assert data_ece["placedStudents"] == 1
+    assert data_ece["offersMade"] == 1
+    assert data_ece["placementRate"] == 50.0
+    assert len(data_ece["departmentBreakdown"]) == 1
+    assert data_ece["departmentBreakdown"][0]["dept"] == "Electronics"

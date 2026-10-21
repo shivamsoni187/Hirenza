@@ -4,16 +4,17 @@ Aggregates campus placement KPIs, department benchmarks, recruitment drive stati
 and package metrics for placement officers.
 """
 
+from datetime import datetime, timezone
 from decimal import Decimal
 import re
 import statistics
 from typing import List, Optional, Tuple
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy import desc, func
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.session import get_db
 from app.modules.applications.models import Application
@@ -22,6 +23,16 @@ from app.modules.jobs.models import JobDrive
 from app.modules.users.models import StudentProfile, User
 
 router = APIRouter()
+
+# Map canonical database application status to user-friendly UI display labels
+STATUS_DISPLAY_MAP = {
+    "APPLIED": "Under Review",
+    "UNDER_REVIEW": "Under Review",
+    "SHORTLISTED": "Shortlisted",
+    "INTERVIEW_SCHEDULED": "Interview Scheduled",
+    "SELECTED": "Selected",
+    "REJECTED": "Rejected",
+}
 
 
 def parse_salary_range(salary_str: Optional[str]) -> Optional[Tuple[float, float, float]]:
@@ -90,6 +101,22 @@ class DepartmentPlacementStat(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PlacementActivityItem(BaseModel):
+    """Activity feed item representing recent student application events."""
+
+    id: str = Field(..., description="Application UUID as string")
+    name: str = Field(..., description="Student candidate full name")
+    department: str = Field(..., description="Student academic department or discipline")
+    targetJob: str = Field(..., description="Target job drive role title")
+    status: str = Field(..., description="Application review/selection status")
+    appliedDate: Optional[str] = Field(None, description="Formatted application date (YYYY-MM-DD)")
+    timestamp: datetime = Field(..., description="Timestamp of recent status update or application")
+    avatar: Optional[str] = Field(None, description="Optional avatar URL of candidate")
+    raw_status: Optional[str] = Field(None, description="Raw database application status")
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class PlacementStatsResponse(BaseModel):
     """Placement dashboard statistics response conforming to PlacementDashboard.jsx."""
 
@@ -130,6 +157,64 @@ class PlacementStatsResponse(BaseModel):
 
 
 @router.get(
+    "/recent-activity",
+    response_model=List[PlacementActivityItem],
+    status_code=status.HTTP_200_OK,
+    summary="Get recent placement activity",
+    description="Retrieves the most recent application status changes and student applications for placement officers.",
+)
+def get_recent_activity(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_placement_officer),
+) -> List[PlacementActivityItem]:
+    """Queries the most recent application status updates and student submissions."""
+    applications = (
+        db.query(Application)
+        .options(
+            joinedload(Application.student).joinedload(User.student_profile),
+            joinedload(Application.job_drive),
+        )
+        .order_by(desc(Application.updated_at))
+        .limit(10)
+        .all()
+    )
+
+    activities: List[PlacementActivityItem] = []
+    for app in applications:
+        student = app.student
+        profile: Optional[StudentProfile] = student.student_profile if student else None
+        job: Optional[JobDrive] = app.job_drive
+
+        student_name = (
+            profile.full_name
+            if profile and profile.full_name
+            else (student.email.split("@")[0] if student and student.email else "Candidate")
+        )
+        dept_val = profile.department if profile and profile.department else "General"
+        target_job = job.title if job and job.title else "Campus Recruitment Drive"
+        display_status = STATUS_DISPLAY_MAP.get(app.status, app.status.replace("_", " ").title())
+        applied_date_str = app.applied_at.strftime("%Y-%m-%d") if app.applied_at else None
+        timestamp_val = app.updated_at or app.applied_at or datetime.now(timezone.utc)
+        avatar_val = profile.avatar_url if profile and profile.avatar_url else None
+
+        activities.append(
+            PlacementActivityItem(
+                id=str(app.id),
+                name=student_name,
+                department=dept_val,
+                targetJob=target_job,
+                status=display_status,
+                appliedDate=applied_date_str,
+                timestamp=timestamp_val,
+                avatar=avatar_val,
+                raw_status=app.status,
+            )
+        )
+
+    return activities
+
+
+@router.get(
     "/placement-stats",
     response_model=PlacementStatsResponse,
     status_code=status.HTTP_200_OK,
@@ -137,6 +222,8 @@ class PlacementStatsResponse(BaseModel):
     description="Calculates verified database placement KPIs, department benchmarks, and package estimates for placement officers.",
 )
 def get_placement_stats(
+    graduation_year: Optional[int] = Query(None, description="Filter metrics by student graduation batch year"),
+    department: Optional[str] = Query(None, description="Filter metrics by student academic department"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_placement_officer),
 ) -> PlacementStatsResponse:
@@ -148,40 +235,77 @@ def get_placement_stats(
     - Counts students with multiple offers only once in placed counts.
     - Package metrics are derived exclusively from job drives with selected applicants
       and clearly labeled as estimates.
+    - Supports optional graduation_year and department cohort filtering while
+      preserving backward compatibility when unfiltered.
     - Returns None for package metrics if salary ranges cannot be parsed reliably.
     """
-    # 1. High-level student counts
-    total_students = (
-        db.query(func.count(User.id))
-        .filter(User.role == "student")
-        .scalar()
-        or 0
-    )
+    has_filters = graduation_year is not None or department is not None
+    clean_dept = department.strip() if department else None
 
-    registered_students = (
-        db.query(func.count(StudentProfile.id))
-        .join(User, StudentProfile.user_id == User.id)
-        .filter(User.role == "student")
-        .scalar()
-        or 0
-    )
+    # Helper function to apply student profile filters
+    def apply_profile_filters(query, model_or_alias=StudentProfile):
+        if graduation_year is not None:
+            query = query.filter(model_or_alias.graduation_year == graduation_year)
+        if clean_dept:
+            query = query.filter(func.lower(model_or_alias.department) == clean_dept.lower())
+        return query
+
+    # 1. High-level student counts
+    if not has_filters:
+        total_students = (
+            db.query(func.count(User.id))
+            .filter(User.role == "student")
+            .scalar()
+            or 0
+        )
+        registered_students = (
+            db.query(func.count(StudentProfile.id))
+            .join(User, StudentProfile.user_id == User.id)
+            .filter(User.role == "student")
+            .scalar()
+            or 0
+        )
+    else:
+        # Filtered cohort counts: only students with matching profiles qualify
+        reg_q = (
+            db.query(func.count(StudentProfile.id))
+            .join(User, StudentProfile.user_id == User.id)
+            .filter(User.role == "student")
+        )
+        reg_q = apply_profile_filters(reg_q, StudentProfile)
+        registered_students = reg_q.scalar() or 0
+        total_students = registered_students
 
     # 2. Placements and offers
-    # Distinct students with at least one SELECTED application
-    placed_students = (
-        db.query(func.count(func.distinct(Application.student_id)))
-        .filter(Application.status == "SELECTED")
-        .scalar()
-        or 0
-    )
+    if not has_filters:
+        placed_students = (
+            db.query(func.count(func.distinct(Application.student_id)))
+            .filter(Application.status == "SELECTED")
+            .scalar()
+            or 0
+        )
+        offers_made = (
+            db.query(func.count(Application.id))
+            .filter(Application.status == "SELECTED")
+            .scalar()
+            or 0
+        )
+    else:
+        placed_q = (
+            db.query(func.count(func.distinct(Application.student_id)))
+            .join(StudentProfile, Application.student_id == StudentProfile.user_id)
+            .filter(Application.status == "SELECTED")
+        )
+        placed_q = apply_profile_filters(placed_q, StudentProfile)
+        placed_students = placed_q.scalar() or 0
 
-    # Total offer count across all drives
-    offers_made = (
-        db.query(func.count(Application.id))
-        .filter(Application.status == "SELECTED")
-        .scalar()
-        or 0
-    )
+        offers_q = (
+            db.query(func.count(Application.id))
+            .join(StudentProfile, Application.student_id == StudentProfile.user_id)
+            .filter(Application.status == "SELECTED")
+        )
+        offers_q = apply_profile_filters(offers_q, StudentProfile)
+        offers_made = offers_q.scalar() or 0
 
     # Placement rate calculation (registered students preferred, fallback to total students)
     if registered_students > 0:
@@ -207,28 +331,34 @@ def get_placement_stats(
     )
 
     # 4. Department Breakdown
-    dept_totals_query = (
+    dept_totals_q = (
         db.query(
             StudentProfile.department,
             func.count(StudentProfile.user_id).label("total"),
         )
-        .group_by(StudentProfile.department)
-        .all()
     )
+    if graduation_year is not None:
+        dept_totals_q = dept_totals_q.filter(StudentProfile.graduation_year == graduation_year)
+    if clean_dept:
+        dept_totals_q = dept_totals_q.filter(func.lower(StudentProfile.department) == clean_dept.lower())
+    dept_totals_query = dept_totals_q.group_by(StudentProfile.department).all()
 
-    dept_placed_query = (
+    dept_placed_q = (
         db.query(
             StudentProfile.department,
             func.count(func.distinct(Application.student_id)).label("placed"),
         )
         .join(Application, Application.student_id == StudentProfile.user_id)
         .filter(Application.status == "SELECTED")
-        .group_by(StudentProfile.department)
-        .all()
     )
+    if graduation_year is not None:
+        dept_placed_q = dept_placed_q.filter(StudentProfile.graduation_year == graduation_year)
+    if clean_dept:
+        dept_placed_q = dept_placed_q.filter(func.lower(StudentProfile.department) == clean_dept.lower())
+    dept_placed_query = dept_placed_q.group_by(StudentProfile.department).all()
     placed_map = {row[0]: row[1] for row in dept_placed_query}
 
-    dept_salaries_query = (
+    dept_salaries_q = (
         db.query(
             StudentProfile.department,
             JobDrive.salary_range,
@@ -236,8 +366,13 @@ def get_placement_stats(
         .join(Application, Application.student_id == StudentProfile.user_id)
         .join(JobDrive, Application.job_id == JobDrive.id)
         .filter(Application.status == "SELECTED")
-        .all()
     )
+    if graduation_year is not None:
+        dept_salaries_q = dept_salaries_q.filter(StudentProfile.graduation_year == graduation_year)
+    if clean_dept:
+        dept_salaries_q = dept_salaries_q.filter(func.lower(StudentProfile.department) == clean_dept.lower())
+    dept_salaries_query = dept_salaries_q.all()
+
     dept_salaries_map: dict[str, list[float]] = {}
     for dept_name, sal_str in dept_salaries_query:
         parsed = parse_salary_range(sal_str)
@@ -271,12 +406,16 @@ def get_placement_stats(
     department_breakdown.sort(key=lambda d: (-d.total, d.dept))
 
     # 5. Cohort Package Estimates (Derived strictly from drives with SELECTED applicants)
-    placed_salaries_query = (
+    salaries_q = (
         db.query(JobDrive.salary_range)
         .join(Application, Application.job_id == JobDrive.id)
         .filter(Application.status == "SELECTED")
-        .all()
     )
+    if has_filters:
+        salaries_q = salaries_q.join(StudentProfile, Application.student_id == StudentProfile.user_id)
+        salaries_q = apply_profile_filters(salaries_q, StudentProfile)
+
+    placed_salaries_query = salaries_q.all()
 
     all_midpoints: List[float] = []
     all_max_bounds: List[float] = []

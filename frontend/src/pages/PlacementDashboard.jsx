@@ -30,6 +30,7 @@ import {
 
 export function PlacementDashboard() {
   const [stats, setStats] = useState(null);
+  const [recentActivities, setRecentActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -38,44 +39,40 @@ export function PlacementDashboard() {
   // Local filter states for interactive exploration
   const [jobFilter, setJobFilter] = useState("All");
 
-  const handleRetry = async () => {
+  const loadDashboardData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.analytics.getPlacementStats();
-      setStats(data);
+      const [statsResult, activitiesResult] = await Promise.allSettled([
+        api.analytics.getPlacementStats(),
+        api.analytics.getRecentActivity(),
+      ]);
+
+      if (statsResult.status === "fulfilled") {
+        setStats(statsResult.value);
+      } else {
+        throw statsResult.reason;
+      }
+
+      if (activitiesResult.status === "fulfilled" && Array.isArray(activitiesResult.value)) {
+        setRecentActivities(activitiesResult.value);
+      } else if (activitiesResult.status === "rejected") {
+        console.warn("Could not load live placement activity:", activitiesResult.reason);
+      }
     } catch (err) {
-      console.error("Failed to load placement statistics:", err);
+      console.error("Failed to load placement dashboard data:", err);
       setError(err.message || "Failed to load placement statistics. Please check your network and privileges.");
     } finally {
       setLoading(false);
     }
   };
 
+  const handleRetry = () => {
+    loadDashboardData();
+  };
+
   useEffect(() => {
-    let isMounted = true;
-    async function loadStats() {
-      try {
-        const data = await api.analytics.getPlacementStats();
-        if (isMounted) {
-          setStats(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (isMounted) {
-          console.error("Failed to load placement statistics:", err);
-          setError(err.message || "Failed to load placement statistics. Please check your network and privileges.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-    loadStats();
-    return () => {
-      isMounted = false;
-    };
+    loadDashboardData();
   }, []);
 
   // Filter active jobs based on selected status filter
@@ -89,18 +86,41 @@ export function PlacementDashboard() {
     .sort((a, b) => b.matchScore - a.matchScore)
     .slice(0, 4);
 
-  // Recent placement activity derived from mock candidate applications
-  const recentActivities = [...mockCandidates]
-    .sort((a, b) => new Date(b.appliedDate) - new Date(a.appliedDate))
-    .slice(0, 5);
+  const formatActivityTime = (timestamp, appliedDate) => {
+    if (timestamp) {
+      try {
+        const d = new Date(timestamp);
+        if (!isNaN(d.getTime())) {
+          return d.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          });
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return appliedDate || "Recent";
+  };
 
   const getStatusBadge = (status) => {
     switch (status) {
       case "Interview Scheduled":
+      case "INTERVIEW_SCHEDULED":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Selected":
+      case "SELECTED":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "Shortlisted":
+      case "SHORTLISTED":
         return "bg-[#FBB72E]/15 text-[#181818] border-[#FBB72E]/40";
+      case "Rejected":
+      case "REJECTED":
+        return "bg-rose-50 text-rose-700 border-rose-200";
       case "Under Review":
+      case "UNDER_REVIEW":
+      case "APPLIED":
       default:
         return "bg-slate-100 text-[#64748B] border-[#E2E8F0]";
     }
@@ -485,42 +505,57 @@ export function PlacementDashboard() {
                   </p>
                 </div>
 
-                <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm divide-y divide-[#E2E8F0]">
-                  {recentActivities.map((act) => (
-                    <div key={act.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={act.avatar}
-                          alt={act.name}
-                          className="w-9 h-9 rounded-full object-cover ring-1 ring-[#E2E8F0] shrink-0"
-                        />
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-[#181818]">{act.name}</span>
-                            <span className="text-[10px] text-[#64748B]">• {act.department}</span>
+                {recentActivities && recentActivities.length > 0 ? (
+                  <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm divide-y divide-[#E2E8F0]">
+                    {recentActivities.map((act) => (
+                      <div key={act.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              act.avatar ||
+                              `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                act.name || "Candidate"
+                              )}&background=011940&color=fff`
+                            }
+                            alt={act.name}
+                            className="w-9 h-9 rounded-full object-cover ring-1 ring-[#E2E8F0] shrink-0"
+                          />
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#181818]">{act.name}</span>
+                              <span className="text-[10px] text-[#64748B]">• {act.department}</span>
+                            </div>
+                            <p className="text-xs text-[#64748B]">
+                              Applied for <strong className="text-[#011940]">{act.targetJob}</strong>
+                            </p>
                           </div>
-                          <p className="text-xs text-[#64748B]">
-                            Applied for <strong className="text-[#011940]">{act.targetJob}</strong>
-                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadge(
+                              act.status
+                            )}`}
+                          >
+                            {act.status}
+                          </span>
+                          <span className="text-[10px] text-[#64748B] hidden sm:inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {formatActivityTime(act.timestamp, act.appliedDate)}
+                          </span>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadge(
-                            act.status
-                          )}`}
-                        >
-                          {act.status}
-                        </span>
-                        <span className="text-[10px] text-[#64748B] hidden sm:inline-flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          {act.appliedDate}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-2">
+                    <Clock className="w-8 h-8 text-[#64748B]/40 mx-auto" />
+                    <p className="text-sm font-semibold text-[#181818]">No Recent Application Activity</p>
+                    <p className="text-xs text-[#64748B] max-w-sm mx-auto">
+                      No candidate submissions or recruiter status updates have been recorded yet.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
