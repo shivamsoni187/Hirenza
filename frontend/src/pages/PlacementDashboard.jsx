@@ -23,16 +23,20 @@ import {
 import Button from "../components/Button";
 import { api } from "../services/api";
 import {
-  mockJobs,
-  mockCandidates,
   mockOfficerUser,
 } from "../data/mockData";
 
 export function PlacementDashboard() {
   const [stats, setStats] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [candidates, setCandidates] = useState([]);
   const [recentActivities, setRecentActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [jobsError, setJobsError] = useState(null);
+  const [candidatesLoading, setCandidatesLoading] = useState(true);
+  const [candidatesError, setCandidatesError] = useState(null);
 
   const officer = api.auth.getCurrentUser() || mockOfficerUser;
 
@@ -42,28 +46,48 @@ export function PlacementDashboard() {
   const loadDashboardData = async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [statsResult, activitiesResult] = await Promise.allSettled([
-        api.analytics.getPlacementStats(),
-        api.analytics.getRecentActivity(),
-      ]);
+    setJobsLoading(true);
+    setJobsError(null);
+    setCandidatesLoading(true);
+    setCandidatesError(null);
 
-      if (statsResult.status === "fulfilled") {
-        setStats(statsResult.value);
-      } else {
-        throw statsResult.reason;
-      }
+    const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
+      api.analytics.getPlacementStats(),
+      api.jobs.getAll({}, { throwOnError: true }),
+      api.candidates.getRankings('all', { throwOnError: true }),
+      api.analytics.getRecentActivity(),
+    ]);
 
-      if (activitiesResult.status === "fulfilled" && Array.isArray(activitiesResult.value)) {
-        setRecentActivities(activitiesResult.value);
-      } else if (activitiesResult.status === "rejected") {
-        console.warn("Could not load live placement activity:", activitiesResult.reason);
-      }
-    } catch (err) {
-      console.error("Failed to load placement dashboard data:", err);
-      setError(err.message || "Failed to load placement statistics. Please check your network and privileges.");
-    } finally {
-      setLoading(false);
+    if (statsRes.status === 'fulfilled') {
+      setStats(statsRes.value);
+    } else {
+      console.error("Failed to load placement statistics:", statsRes.reason);
+      setError(statsRes.reason?.message || "Failed to load placement statistics. Please check your network and privileges.");
+    }
+    setLoading(false);
+
+    if (jobsRes.status === 'fulfilled') {
+      setJobs(jobsRes.value || []);
+    } else {
+      console.error("Failed to load campus drives:", jobsRes.reason);
+      setJobsError(jobsRes.reason?.message || "Failed to load campus drives.");
+      setJobs([]);
+    }
+    setJobsLoading(false);
+
+    if (candidatesRes.status === 'fulfilled') {
+      setCandidates(candidatesRes.value || []);
+    } else {
+      console.error("Failed to load candidate rankings:", candidatesRes.reason);
+      setCandidatesError(candidatesRes.reason?.message || "Failed to load candidate rankings.");
+      setCandidates([]);
+    }
+    setCandidatesLoading(false);
+
+    if (activitiesRes.status === 'fulfilled' && Array.isArray(activitiesRes.value)) {
+      setRecentActivities(activitiesRes.value);
+    } else if (activitiesRes.status === 'rejected') {
+      console.warn("Could not load live placement activity:", activitiesRes.reason);
     }
   };
 
@@ -72,18 +96,65 @@ export function PlacementDashboard() {
   };
 
   useEffect(() => {
-    loadDashboardData();
+    let isMounted = true;
+    async function init() {
+      const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
+        api.analytics.getPlacementStats(),
+        api.jobs.getAll({}, { throwOnError: true }),
+        api.candidates.getRankings('all', { throwOnError: true }),
+        api.analytics.getRecentActivity(),
+      ]);
+
+      if (!isMounted) return;
+
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value);
+      } else {
+        console.error("Failed to load placement statistics:", statsRes.reason);
+        setError(statsRes.reason?.message || "Failed to load placement statistics. Please check your network and privileges.");
+      }
+      setLoading(false);
+
+      if (jobsRes.status === 'fulfilled') {
+        setJobs(jobsRes.value || []);
+      } else {
+        console.error("Failed to load campus drives:", jobsRes.reason);
+        setJobsError(jobsRes.reason?.message || "Failed to load campus drives.");
+        setJobs([]);
+      }
+      setJobsLoading(false);
+
+      if (candidatesRes.status === 'fulfilled') {
+        setCandidates(candidatesRes.value || []);
+      } else {
+        console.error("Failed to load candidate rankings:", candidatesRes.reason);
+        setCandidatesError(candidatesRes.reason?.message || "Failed to load candidate rankings.");
+        setCandidates([]);
+      }
+      setCandidatesLoading(false);
+
+      if (activitiesRes.status === 'fulfilled' && Array.isArray(activitiesRes.value)) {
+        setRecentActivities(activitiesRes.value);
+      } else if (activitiesRes.status === 'rejected') {
+        console.warn("Could not load live placement activity:", activitiesRes.reason);
+      }
+    }
+
+    init();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Filter active jobs based on selected status filter
-  const displayedJobs = mockJobs.filter((job) => {
+  const displayedJobs = (jobs || []).filter((job) => {
     if (jobFilter === "All") return true;
-    return job.status.toLowerCase() === jobFilter.toLowerCase();
+    return (job.status || "").toLowerCase() === jobFilter.toLowerCase();
   });
 
   // Top candidates ranked by matchScore
-  const topCandidates = [...mockCandidates]
-    .sort((a, b) => b.matchScore - a.matchScore)
+  const topCandidates = [...(candidates || [])]
+    .sort((a, b) => (b.matchScore ?? b.match_score ?? 0) - (a.matchScore ?? a.match_score ?? 0))
     .slice(0, 4);
 
   const formatActivityTime = (timestamp, appliedDate) => {
@@ -430,58 +501,88 @@ export function PlacementDashboard() {
                 </div>
 
                 <div className="space-y-3">
-                  {displayedJobs.map((job) => (
-                    <div
-                      key={job.id}
-                      className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-4">
-                        <img
-                          src={job.logo}
-                          alt={job.company}
-                          className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0] shrink-0"
-                        />
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                job.status === "Active"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : "bg-amber-50 text-amber-700 border-amber-200"
-                              }`}
-                            >
-                              {job.status}
-                            </span>
-                            <span className="text-[10px] text-[#64748B] bg-[#F5F7FB] px-2 py-0.5 rounded-full border border-[#E2E8F0]">
-                              Min CGPA: {job.minCgpa}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#64748B]">
-                            <strong className="text-[#011940] font-semibold">{job.company}</strong> • {job.location} •{" "}
-                            <span className="font-semibold text-[#181818]">{job.salary}</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end text-xs pt-2 md:pt-0 border-t md:border-t-0 border-[#E2E8F0]">
-                        <div className="text-right">
-                          <p className="text-[#64748B]">
-                            Applied: <strong className="text-[#181818]">{job.applicantsCount}</strong>
-                          </p>
-                          <p className="text-[#011940] font-semibold">
-                            Shortlisted: <strong className="text-[#011940]">{job.shortlistedCount}</strong>
-                          </p>
-                        </div>
-
-                        <Link to={`/placement/rankings?job=${job.id}`}>
-                          <Button variant="outline" size="sm" icon={ExternalLink} iconPosition="right">
-                            Rankings
+                  {jobsLoading ? (
+                    <div className="p-8 text-center bg-white rounded-2xl border border-[#E2E8F0] shadow-sm space-y-2">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#011940] mx-auto" />
+                      <p className="text-xs text-[#64748B]">Loading campus placement drives...</p>
+                    </div>
+                  ) : jobsError ? (
+                    <div className="p-6 text-center bg-rose-50 rounded-2xl border border-rose-200 space-y-2">
+                      <AlertCircle className="w-5 h-5 text-rose-600 mx-auto" />
+                      <p className="text-xs font-semibold text-rose-900">Failed to load placement drives</p>
+                      <p className="text-[11px] text-rose-700">{jobsError}</p>
+                    </div>
+                  ) : displayedJobs.length === 0 ? (
+                    <div className="p-8 text-center bg-white rounded-2xl border border-[#E2E8F0] shadow-sm space-y-2">
+                      <Briefcase className="w-8 h-8 text-slate-300 mx-auto" />
+                      <p className="text-sm font-bold text-[#011940]">No Campus Drives Found</p>
+                      <p className="text-xs text-[#64748B]">
+                        {jobFilter === "All"
+                          ? "No placement drives have been published yet."
+                          : `No placement drives matching status "${jobFilter}".`}
+                      </p>
+                      <div className="pt-2">
+                        <Link to="/placement/jobs">
+                          <Button variant="outline" size="sm" icon={PlusCircle}>
+                            Create Placement Drive
                           </Button>
                         </Link>
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    displayedJobs.map((job) => (
+                      <div
+                        key={job.id}
+                        className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-4">
+                          <img
+                            src={job.logo || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80"}
+                            alt={job.company}
+                            className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0] shrink-0"
+                          />
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  (job.status || "").toLowerCase() === "active"
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                }`}
+                              >
+                                {job.status}
+                              </span>
+                              <span className="text-[10px] text-[#64748B] bg-[#F5F7FB] px-2 py-0.5 rounded-full border border-[#E2E8F0]">
+                                Min CGPA: {job.minCgpa ?? "N/A"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#64748B]">
+                              <strong className="text-[#011940] font-semibold">{job.company}</strong> • {job.location || "Pan-India"} •{" "}
+                              <span className="font-semibold text-[#181818]">{job.salary || "Competitive"}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end text-xs pt-2 md:pt-0 border-t md:border-t-0 border-[#E2E8F0]">
+                          <div className="text-right">
+                            <p className="text-[#64748B]">
+                              Applied: <strong className="text-[#181818]">{job.applicantsCount ?? 0}</strong>
+                            </p>
+                            <p className="text-[#011940] font-semibold">
+                              Shortlisted: <strong className="text-[#011940]">{job.shortlistedCount ?? 0}</strong>
+                            </p>
+                          </div>
+
+                          <Link to={`/placement/rankings?job=${job.id}`}>
+                            <Button variant="outline" size="sm" icon={ExternalLink} iconPosition="right">
+                              Rankings
+                            </Button>
+                          </Link>
+                        </div>
+                      </div>
+                    ))
+                  )}
 
                   <div className="pt-2 text-center">
                     <Link to="/placement/jobs">
@@ -504,7 +605,6 @@ export function PlacementDashboard() {
                     Real-time pipeline updates from student submissions and recruiter shortlist reviews.
                   </p>
                 </div>
-
                 {recentActivities && recentActivities.length > 0 ? (
                   <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm divide-y divide-[#E2E8F0]">
                     {recentActivities.map((act) => (
@@ -578,40 +678,61 @@ export function PlacementDashboard() {
                     High-confidence student profiles matched by multi-factor resume compatibility and CGPA.
                   </p>
 
-                  <div className="space-y-3">
-                    {topCandidates.map((c) => (
-                      <div
-                        key={c.id}
-                        className="p-3.5 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-2 hover:border-[#CBD5E1] transition-colors"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <img
-                              src={c.avatar}
-                              alt={c.name}
-                              className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E2E8F0]"
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-[#181818]">{c.name}</p>
-                              <p className="text-[10px] text-[#64748B]">{c.department}</p>
+                  {candidatesLoading ? (
+                    <div className="p-6 text-center space-y-2 bg-[#F5F7FB] rounded-2xl border border-[#E2E8F0]">
+                      <Loader2 className="w-5 h-5 animate-spin text-[#011940] mx-auto" />
+                      <p className="text-xs text-[#64748B]">Analyzing candidate rankings...</p>
+                    </div>
+                  ) : candidatesError ? (
+                    <div className="p-4 text-center space-y-1 bg-rose-50 rounded-2xl border border-rose-200">
+                      <AlertCircle className="w-4 h-4 text-rose-600 mx-auto" />
+                      <p className="text-xs font-semibold text-rose-900">Failed to load candidate rankings</p>
+                      <p className="text-[11px] text-rose-700">{candidatesError}</p>
+                    </div>
+                  ) : topCandidates.length === 0 ? (
+                    <div className="p-6 text-center space-y-2 bg-[#F5F7FB] rounded-2xl border border-[#E2E8F0]">
+                      <Users className="w-6 h-6 text-slate-300 mx-auto" />
+                      <p className="text-xs font-bold text-[#011940]">No Candidate Matches</p>
+                      <p className="text-[11px] text-[#64748B]">
+                        No student applications or AI match scores have been recorded yet.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {topCandidates.map((c) => (
+                        <div
+                          key={c.id}
+                          className="p-3.5 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-2 hover:border-[#CBD5E1] transition-colors"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <img
+                                src={c.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=80"}
+                                alt={c.name}
+                                className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E2E8F0]"
+                              />
+                              <div>
+                                <p className="text-xs font-bold text-[#181818]">{c.name}</p>
+                                <p className="text-[10px] text-[#64748B]">{c.department}</p>
+                              </div>
                             </div>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40">
+                              {c.matchScore ?? c.match_score ?? 0}% Match
+                            </span>
                           </div>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40">
-                            {c.matchScore}% Match
-                          </span>
-                        </div>
 
-                        <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-[#E2E8F0]">
-                          <span className="text-[#64748B]">
-                            CGPA: <strong className="text-[#181818]">{c.cgpa}</strong>
-                          </span>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadge(c.status)}`}>
-                            {c.status}
-                          </span>
+                          <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-[#E2E8F0]">
+                            <span className="text-[#64748B]">
+                              CGPA: <strong className="text-[#181818]">{c.cgpa != null ? c.cgpa : "N/A"}</strong>
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadge(c.status)}`}>
+                              {c.status}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
 
                   <Link to="/placement/rankings" className="block pt-2">
                     <Button variant="secondary" size="sm" fullWidth icon={ArrowRight} iconPosition="right">

@@ -350,14 +350,14 @@ export const api = {
 
   // Job management services
   jobs: {
-    async getAll(params = {}) {
+    async getAll(params = {}, options = {}) {
       const query = new URLSearchParams();
       if (params.category && params.category !== 'All') query.append('category', params.category);
       if (params.status && params.status !== 'All') query.append('status', params.status);
       if (params.search) query.append('search', params.search);
       const qs = query.toString() ? `?${query.toString()}` : '';
 
-      const live = await request(`/jobs${qs}`);
+      const live = await request(`/jobs${qs}`, options);
       if (live && Array.isArray(live)) {
         return live.map((j) => ({
           ...j,
@@ -370,6 +370,9 @@ export const api = {
           type: j.employment_type || j.type || 'Full-Time',
           logo: j.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
         }));
+      }
+      if (options.throwOnError) {
+        throw new Error('Failed to load campus placement drives');
       }
       await simulateDelay(300);
       return mockJobs;
@@ -545,16 +548,49 @@ export const api = {
 
   // Candidate rankings for placement cell
   candidates: {
-    async getRankings(jobId = 'job_01') {
-      const live = await request(`/candidates/rankings?job_id=${jobId}`);
-      if (live) return live;
-      await simulateDelay(300);
-      return mockCandidates;
+    async getRankings(jobId = null, options = {}) {
+      const query = (jobId && jobId !== 'all') ? `?job_id=${encodeURIComponent(jobId)}` : '';
+      try {
+        return await request(`/candidates/rankings${query}`, { throwOnError: true, ...options });
+      } catch (err) {
+        if (options.useFallback) {
+          await simulateDelay(300);
+          return mockCandidates;
+        }
+        throw err;
+      }
     },
 
-    async updateStatus(candidateId, status) {
-      await simulateDelay(250);
-      return { candidateId, status, updated: true };
+    async updateStatus(applicationId, newStatus, officerNotes = null) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const res = await fetch(`${API_BASE_URL}/applications/${applicationId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          status: newStatus,
+          officer_notes: officerNotes,
+        }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = `Failed to update application status (${res.status} ${res.statusText})`;
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
     },
   },
 
