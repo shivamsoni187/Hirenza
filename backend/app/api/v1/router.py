@@ -19,6 +19,7 @@ from app.modules.jobs import router as jobs_module_router
 from app.modules.applications import router as applications_module_router
 from app.modules.matching import router as matching_module_router
 from app.modules.interviews import router as interviews_module_router
+from app.modules.notifications import router as notifications_module_router
 
 # Preserve existing endpoints so teammate work remains 100% operational
 from app.api.v1.endpoints import (
@@ -71,10 +72,11 @@ def database_readiness(db: Session = Depends(get_db)):
 # Include real authentication router
 api_router.include_router(auth_module_router, prefix="/auth", tags=["Authentication"])
 
-# Real domain modules (Ashish's ownership: Resumes, Job Drives, Applications)
+# Real domain modules (Ashish's ownership: Resumes, Job Drives, Applications, Notifications)
 api_router.include_router(resumes_module_router)
 api_router.include_router(jobs_module_router)
 api_router.include_router(applications_module_router)
+api_router.include_router(notifications_module_router, prefix="/notifications", tags=["Notifications"])
 
 # Preserved endpoints for teammate integration
 api_router.include_router(legacy_students.router, prefix="/students", tags=["Students"])
@@ -91,3 +93,4 @@ api_router.include_router(student_progress_module_router, prefix="/modules", tag
 api_router.include_router(applications_module_router, prefix="/modules", tags=["Modules - Applications"])
 api_router.include_router(matching_module_router, prefix="/modules", tags=["Modules - Matching"])
 api_router.include_router(interviews_module_router, prefix="/modules", tags=["Modules - Interviews"])
+api_router.include_router(notifications_module_router, prefix="/modules/notifications", tags=["Modules - Notifications"])

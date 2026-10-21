@@ -22,9 +22,11 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.modules.applications.models import Application
+    from app.modules.auth.models import PasswordResetToken
     from app.modules.interviews.models import InterviewAttempt
     from app.modules.jobs.models import JobDrive
     from app.modules.matching.models import MatchReport
+    from app.modules.notifications.models import Notification
     from app.modules.resumes.models import Resume
     from app.modules.student_progress.models import StudentSkillGap, StudentTopicProgress
 
@@ -68,6 +70,18 @@ class User(Base):
     is_verified: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
+        nullable=False,
+    )
+    google_id: Mapped[Optional[str]] = mapped_column(
+        String(128),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
+    auth_provider: Mapped[str] = mapped_column(
+        String(32),
+        default="local",
+        server_default="local",
         nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -130,6 +144,18 @@ class User(Base):
         "InterviewAttempt",
         back_populates="student",
         cascade="all, delete-orphan",
+    )
+    notifications: Mapped[List["Notification"]] = relationship(
+        "Notification",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="desc(Notification.created_at)",
+    )
+    reset_tokens: Mapped[List["PasswordResetToken"]] = relationship(
+        "PasswordResetToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="desc(PasswordResetToken.created_at)",
     )
 
 

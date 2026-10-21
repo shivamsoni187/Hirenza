@@ -1,5 +1,5 @@
 import { Navigate, useLocation, Outlet, Link, useNavigate } from "react-router-dom";
-import { ShieldAlert, ArrowRight, UserCheck } from "lucide-react";
+import { ShieldAlert, ArrowRight } from "lucide-react";
 import { api, normalizeRole, isPlacementRole } from "../services/api";
 import Button from "./Button";
 
@@ -23,11 +23,10 @@ export function ProtectedRoute({ requiredRole, children }) {
     const requiredRoleLabel = requiredIsPlacement ? "Placement Officer" : "Student";
     const currentRoleLabel = userIsPlacement ? "Placement Officer" : "Student";
     const myDashboardRoute = userIsPlacement ? "/placement/dashboard" : "/student/dashboard";
-    const switchTargetRoute = requiredIsPlacement ? "/placement/dashboard" : "/student/dashboard";
 
-    const handleSwitchRole = () => {
-      api.auth.switchRole(targetRequiredRole);
-      navigate(switchTargetRoute, { replace: true });
+    const handleLogout = () => {
+      api.auth.logout();
+      navigate("/login", { replace: true });
     };
 
     return (
@@ -40,7 +39,7 @@ export function ProtectedRoute({ requiredRole, children }) {
             <h2 className="text-xl font-bold text-[#011940] mb-2">Role Access Required</h2>
             <p className="text-sm text-[#64748B] leading-relaxed">
               This section requires <span className="text-[#011940] font-bold uppercase">{requiredRoleLabel}</span> privileges.
-              You are currently signed in as <strong className="text-[#011940]">{currentUser.name}</strong> with <span className="text-[#011940] font-bold uppercase">{currentRoleLabel}</span> access.
+              You are currently signed in as <strong className="text-[#011940]">{currentUser?.name || "User"}</strong> with <span className="text-[#011940] font-bold uppercase">{currentRoleLabel}</span> access.
             </p>
           </div>
           <div className="flex flex-col gap-3">
@@ -57,10 +56,9 @@ export function ProtectedRoute({ requiredRole, children }) {
             <Button
               variant="outline"
               fullWidth
-              onClick={handleSwitchRole}
-              icon={UserCheck}
+              onClick={handleLogout}
             >
-              Switch to {requiredRoleLabel} Demo Mode
+              Sign In with Another Account
             </Button>
           </div>
         </div>

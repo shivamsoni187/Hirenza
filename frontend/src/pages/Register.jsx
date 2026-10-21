@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "../components/Button";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 
 export function Register() {
   const [role, setRole] = useState("student");
@@ -41,8 +42,8 @@ export function Register() {
     setError("");
 
     try {
-      await api.auth.register({ ...formData, role: normalizeRole(role) });
-      const targetPath = isPlacementRole(role) ? "/placement/dashboard" : "/student/dashboard";
+      const { user } = await api.auth.register({ ...formData, role: normalizeRole(role) });
+      const targetPath = isPlacementRole(user.role) ? "/placement/dashboard" : "/student/dashboard";
       navigate(targetPath, { replace: true });
     } catch (err) {
       setError(err?.message || "Registration failed. Please try again.");
@@ -97,6 +98,19 @@ export function Register() {
               <Briefcase className="w-4 h-4" />
               Placement Officer
             </button>
+          </div>
+
+          {/* Google Sign-Up Integration */}
+          <div className="mb-6">
+            <GoogleAuthButton label="Sign up with Google" />
+            <div className="relative my-5">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#E2E8F0]" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-white px-3 text-[#64748B]">or register with email</span>
+              </div>
+            </div>
           </div>
 
           {error && (

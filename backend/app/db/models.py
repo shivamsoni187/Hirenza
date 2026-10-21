@@ -17,6 +17,8 @@ from app.modules.student_progress.models import (
     StudentSkillGap,
 )
 from app.modules.interviews.models import InterviewQuestion, InterviewAttempt
+from app.modules.auth.models import PasswordResetToken
+from app.modules.notifications.models import Notification
 
 __all__ = [
     "Base",
@@ -33,4 +35,6 @@ __all__ = [
     "StudentSkillGap",
     "InterviewQuestion",
     "InterviewAttempt",
+    "PasswordResetToken",
+    "Notification",
 ]

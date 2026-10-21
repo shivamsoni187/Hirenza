@@ -5,7 +5,17 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
-from app.modules.auth.schemas import LoginRequest, RegisterRequest, Token, UserPublic
+from app.modules.auth.schemas import (
+    ForgotPasswordRequest,
+    GoogleAuthRequest,
+    LoginRequest,
+    MessageResponse,
+    RegisterRequest,
+    ResetPasswordRequest,
+    Token,
+    UserPublic,
+    VerifyResetTokenRequest,
+)
 from app.modules.auth.service import AuthService, build_user_public
 from app.modules.users.models import User
 
@@ -55,6 +65,71 @@ def login(
     )
 
 
+@router.post(
+    "/google",
+    response_model=Token,
+    status_code=status.HTTP_200_OK,
+    summary="Authenticate or register user with Google OAuth ID token",
+    description="Validates Google ID token via Google library and signs in existing user or registers a new student.",
+)
+def google_auth(
+    payload: GoogleAuthRequest,
+    db: Session = Depends(get_db),
+) -> Token:
+    """Authenticates with verified Google identity and returns Placera access token."""
+    user, token = AuthService.authenticate_or_register_google(db, payload)
+    return Token(
+        access_token=token,
+        token_type="bearer",
+        user=build_user_public(user),
+    )
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Request a password reset link",
+    description="Sends an email with a secure, single-use, time-limited reset link. Protects against account enumeration.",
+)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    """Initiates password reset process."""
+    return AuthService.forgot_password(db, payload)
+
+
+@router.post(
+    "/verify-reset-token",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Verify validity of a password reset token",
+    description="Checks whether the reset token exists, has not expired, and has not been used.",
+)
+def verify_reset_token(
+    payload: VerifyResetTokenRequest,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    """Validates reset token state before presenting new password form."""
+    return AuthService.verify_reset_token(db, payload)
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Reset password using a valid reset token",
+    description="Atomically consumes the token, updates user password hash, and invalidates other pending tokens.",
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    """Resets the account password."""
+    return AuthService.reset_password(db, payload)
+
+
 @router.get(
     "/me",
     response_model=UserPublic,
@@ -67,3 +142,4 @@ def get_me(
 ) -> UserPublic:
     """Returns the profile of the currently authenticated bearer token owner."""
     return build_user_public(current_user)
+

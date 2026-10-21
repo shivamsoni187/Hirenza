@@ -9,57 +9,24 @@ import {
   LayoutDashboard,
   CheckCheck,
   Sparkles,
+  AlertCircle,
 } from "lucide-react";
 import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "./Button";
 
-const studentInitialNotifications = [
-  {
-    id: "st_1",
-    title: "Campus Drive Announced",
-    message: "NexusCloud announced SDE-1 (₹24 LPA). Your profile scored 94% ATS match.",
-    time: "10m ago",
-    read: false,
-  },
-  {
-    id: "st_2",
-    title: "Skill Gap Matrix Alert",
-    message: "2 recommended upskilling roadmap items ready: Docker Containers & FastAPIs.",
-    time: "2h ago",
-    read: false,
-  },
-  {
-    id: "st_3",
-    title: "Resume Analysis Completed",
-    message: "Aarav_Sharma_Resume_2026.pdf verified with 96 ATS readiness score.",
-    time: "1d ago",
-    read: true,
-  },
-];
-
-const placementInitialNotifications = [
-  {
-    id: "pl_1",
-    title: "New Student Applications",
-    message: "32 candidate resumes submitted for NexusCloud SDE-1 recruitment drive.",
-    time: "15m ago",
-    read: false,
-  },
-  {
-    id: "pl_2",
-    title: "Automated Rankings Updated",
-    message: "AI candidate rankings generated for PulsePay Financial (48 candidates).",
-    time: "1h ago",
-    read: false,
-  },
-  {
-    id: "pl_3",
-    title: "Placement Cell Milestone",
-    message: "Computer Science achieved 96.6% placement rate with 232 placed students.",
-    time: "1d ago",
-    read: true,
-  },
-];
+function formatRelativeTime(dateString) {
+  if (!dateString) return "";
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffSec = Math.floor((now - date) / 1000);
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+}
 
 export function Navbar({ currentRole }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -70,14 +37,39 @@ export function Navbar({ currentRole }) {
   const [activeRole, setActiveRole] = useState(() => normalizeRole(currentRole || api.auth.getRole() || "student"));
   const [user, setUser] = useState(() => api.auth.getCurrentUser());
 
-  const [notifications, setNotifications] = useState(() => {
-    const role = currentRole || api.auth.getRole() || "student";
-    return isPlacementRole(role) ? placementInitialNotifications : studentInitialNotifications;
-  });
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isNotificationsLoading, setIsNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState(null);
 
   const notificationRef = useRef(null);
   const profileRef = useRef(null);
   const navigate = useNavigate();
+
+  const fetchNotifications = async () => {
+    if (!api.auth.isAuthenticated()) return;
+    setIsNotificationsLoading(true);
+    setNotificationsError(null);
+    try {
+      const data = await api.notifications.list({ limit: 20 });
+      setNotifications(data.items || []);
+      setUnreadCount(data.unread_count || 0);
+    } catch (err) {
+      setNotificationsError(err?.message || "Failed to load notifications.");
+    } finally {
+      setIsNotificationsLoading(false);
+    }
+  };
+
+  const fetchUnreadCountOnly = async () => {
+    if (!api.auth.isAuthenticated()) return;
+    try {
+      const data = await api.notifications.getUnreadCount();
+      setUnreadCount(data.unread_count || 0);
+    } catch {
+      // silently ignore badge refresh error
+    }
+  };
 
   // Sync auth & notifications when role switches or storage event fires
   useEffect(() => {
@@ -87,7 +79,12 @@ export function Navbar({ currentRole }) {
       const updatedRole = normalizeRole(currentRole || api.auth.getRole() || "student");
       setActiveRole(updatedRole);
       setUser(api.auth.getCurrentUser());
-      setNotifications(isPlacementRole(updatedRole) ? placementInitialNotifications : studentInitialNotifications);
+      if (isAuth) {
+        fetchNotifications();
+      } else {
+        setNotifications([]);
+        setUnreadCount(0);
+      }
     };
 
     handleAuthChange();
@@ -101,10 +98,17 @@ export function Navbar({ currentRole }) {
       }).catch(() => {});
     }
 
+    const interval = setInterval(() => {
+      if (api.auth.isAuthenticated()) {
+        fetchUnreadCountOnly();
+      }
+    }, 30000);
+
     window.addEventListener("placera_auth_change", handleAuthChange);
     window.addEventListener("storage", handleAuthChange);
 
     return () => {
+      clearInterval(interval);
       window.removeEventListener("placera_auth_change", handleAuthChange);
       window.removeEventListener("storage", handleAuthChange);
     };
@@ -137,16 +141,32 @@ export function Navbar({ currentRole }) {
     };
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  const markAsRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+  const handleMarkAsRead = async (item) => {
+    if (!item.is_read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      try {
+        await api.notifications.markAsRead(item.id);
+      } catch (err) {
+        console.warn("Failed to mark notification as read:", err);
+      }
+    }
+    if (item.link) {
+      setNotificationOpen(false);
+      navigate(item.link);
+    }
   };
 
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const handleMarkAllAsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    setUnreadCount(0);
+    try {
+      await api.notifications.markAllAsRead();
+    } catch (err) {
+      console.warn("Failed to mark all notifications as read:", err);
+    }
   };
 
   const handleLogout = () => {
@@ -345,8 +365,12 @@ export function Navbar({ currentRole }) {
                   <button
                     type="button"
                     onClick={() => {
-                      setNotificationOpen(!notificationOpen);
+                      const next = !notificationOpen;
+                      setNotificationOpen(next);
                       setProfileDropdownOpen(false);
+                      if (next && isAuthenticated) {
+                        fetchNotifications();
+                      }
                     }}
                     className="relative p-2 rounded-xl text-slate-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                     title="Notifications"
@@ -376,7 +400,7 @@ export function Navbar({ currentRole }) {
                         {unreadCount > 0 && (
                           <button
                             type="button"
-                            onClick={markAllAsRead}
+                            onClick={handleMarkAllAsRead}
                             className="text-[11px] text-[#FBB72E] hover:underline cursor-pointer font-medium"
                           >
                             Mark all as read
@@ -385,40 +409,71 @@ export function Navbar({ currentRole }) {
                       </div>
 
                       <div className="max-h-72 overflow-y-auto divide-y divide-[#0f2d5c]/60 py-1">
-                        {notifications.length === 0 ? (
+                        {isNotificationsLoading && (
+                          <div className="p-6 text-center text-slate-400 space-y-2">
+                            <div className="w-5 h-5 border-2 border-slate-400 border-t-[#FBB72E] rounded-full animate-spin mx-auto" />
+                            <p className="text-xs">Loading notifications...</p>
+                          </div>
+                        )}
+
+                        {notificationsError && !isNotificationsLoading && (
+                          <div className="p-4 text-center text-rose-300 space-y-2 text-xs">
+                            <AlertCircle className="w-5 h-5 mx-auto text-rose-400" />
+                            <p>{notificationsError}</p>
+                            <button
+                              type="button"
+                              onClick={fetchNotifications}
+                              className="text-xs text-[#FBB72E] hover:underline font-semibold cursor-pointer"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
+
+                        {!isNotificationsLoading && !notificationsError && notifications.length === 0 && (
                           <div className="p-6 text-center text-slate-400 space-y-1">
                             <CheckCheck className="w-7 h-7 mx-auto text-slate-500 mb-1" />
                             <p className="text-xs font-medium text-slate-300">All caught up!</p>
                             <p className="text-[11px] text-slate-400">No new notifications for your account.</p>
                           </div>
-                        ) : (
+                        )}
+
+                        {!isNotificationsLoading &&
+                          !notificationsError &&
                           notifications.map((item) => (
                             <div
                               key={item.id}
-                              onClick={() => markAsRead(item.id)}
+                              onClick={() => handleMarkAsRead(item)}
                               className={`px-4 py-2.5 hover:bg-white/5 transition-colors cursor-pointer flex items-start gap-3 ${
-                                !item.read ? "bg-white/[0.04]" : ""
+                                !item.is_read ? "bg-white/[0.04]" : ""
                               }`}
                             >
                               <span
                                 className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                                  !item.read ? "bg-[#FBB72E]" : "bg-transparent"
+                                  !item.is_read ? "bg-[#FBB72E]" : "bg-transparent"
                                 }`}
                               />
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className={`text-xs truncate ${!item.read ? "font-bold text-white" : "font-medium text-slate-300"}`}>
+                                  <p
+                                    className={`text-xs truncate ${
+                                      !item.is_read
+                                        ? "font-bold text-white"
+                                        : "font-medium text-slate-300"
+                                    }`}
+                                  >
                                     {item.title}
                                   </p>
-                                  <span className="text-[10px] text-slate-400 shrink-0">{item.time}</span>
+                                  <span className="text-[10px] text-slate-400 shrink-0">
+                                    {formatRelativeTime(item.created_at)}
+                                  </span>
                                 </div>
                                 <p className="text-[11px] text-slate-300 mt-0.5 leading-snug line-clamp-2">
                                   {item.message}
                                 </p>
                               </div>
                             </div>
-                          ))
-                        )}
+                          ))}
                       </div>
                     </div>
                   )}

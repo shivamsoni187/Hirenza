@@ -31,6 +31,21 @@ class Settings(BaseSettings):
     DB_POOL_RECYCLE: int = 3600
     DB_ECHO: bool = False
 
+    # Email & SMTP configuration
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: str = "noreply@placera.edu"
+    SMTP_USE_TLS: bool = True
+    FRONTEND_URL: str = "http://localhost:5173"
+
+    # Google OAuth configuration
+    GOOGLE_CLIENT_ID: Optional[str] = None
+
+    # Password Reset Token TTL
+    RESET_TOKEN_EXPIRE_MINUTES: int = 60
+
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=".env",

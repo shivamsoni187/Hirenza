@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.modules.applications.models import Application
 from app.modules.jobs.models import JobDrive
 from app.modules.jobs.schemas import JobDriveCreate, JobDriveUpdate
+from app.modules.notifications.service import NotificationService
 from app.modules.resumes.service import PLACEMENT_SKILLS_TAXONOMY
 from app.modules.users.models import User
 
@@ -48,6 +49,23 @@ class JobService:
             status="ACTIVE",
         )
         db.add(job)
+        db.flush()
+
+        # Notify active registered students about the new campus drive
+        active_student_ids = db.execute(
+            select(User.id).where(User.role == "student", User.is_active == True)  # noqa: E712
+        ).scalars().all()
+        for sid in active_student_ids[:100]:
+            NotificationService.create_notification(
+                db=db,
+                user_id=sid,
+                type="JOB_DRIVE_ANNOUNCED",
+                title=f"Campus Drive: {job.title} at {job.company}",
+                message=f"{job.company} has announced a new recruitment drive for {job.title}. Check criteria and apply!",
+                link="/jobs",
+                commit=False,
+            )
+
         db.commit()
         db.refresh(job)
         return job

@@ -144,6 +144,12 @@ class MockDbSession:
     def query(self, model):
         return MockQuery(self.application)
 
+    def add(self, obj):
+        pass
+
+    def flush(self):
+        pass
+
     def commit(self):
         self.committed = True
 
