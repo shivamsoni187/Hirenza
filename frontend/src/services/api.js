@@ -265,7 +265,30 @@ export const api = {
       if (category === 'all') return mockInterviewQuestions;
       return mockInterviewQuestions.filter((q) => q.category.toLowerCase().includes(category.toLowerCase()));
     },
+
+    async recordAttempt({ questionId, studentAnswer, score, feedback }) {
+      const live = await request('/interviews/attempts', {
+        method: 'POST',
+        body: JSON.stringify({
+          question_id: questionId,
+          student_answer: studentAnswer,
+          score,
+          feedback,
+        }),
+      });
+      if (live) return live;
+      await simulateDelay(300);
+      return {
+        id: `att_${Date.now()}`,
+        question_id: questionId,
+        student_id: 'usr_101',
+        student_answer: studentAnswer,
+        score,
+        feedback,
+      };
+    },
   },
+
 
   // Placement analytics
   analytics: {

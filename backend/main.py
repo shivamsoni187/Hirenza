@@ -2,6 +2,23 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.api import api_router
+from app.db.session import Base, engine, SessionLocal, database_url
+from app.db.seed_questions import seed_questions
+import app.models  # ensure models are registered
+
+import logging
+
+logger = logging.getLogger(__name__)
+
+# Initialize database schema and seed questions only in local SQLite development mode.
+# Shared databases (e.g. Neon PostgreSQL) are managed via migrations to prevent unexpected modifications.
+if database_url.startswith("sqlite"):
+    Base.metadata.create_all(bind=engine)
+    try:
+        with SessionLocal() as init_db:
+            seed_questions(init_db)
+    except Exception as exc:
+        logger.warning("Local question seeding skipped or encountered error: %s", exc)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

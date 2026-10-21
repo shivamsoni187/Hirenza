@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -105,6 +105,10 @@ export function InterviewPrep() {
   const [revealedAnswers, setRevealedAnswers] = useState({ q_1: true });
   const [activePracticeId, setActivePracticeId] = useState(null);
   
+  // Dynamic questions loaded from database API
+  const [questions, setQuestions] = useState(mockInterviewQuestions);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+
   // Per-question state storage so user drafts and evaluations persist across interactions
   const [userAnswers, setUserAnswers] = useState({});
   const [evaluations, setEvaluations] = useState({});
@@ -117,9 +121,32 @@ export function InterviewPrep() {
 
   const currentRole = api.auth.getRole() || "student";
 
+  // Load questions from backend database API on category change
+  useEffect(() => {
+    let isMounted = true;
+    async function loadQuestions() {
+      setIsLoadingQuestions(true);
+      try {
+        const cat = selectedCategory === "All" ? "all" : selectedCategory;
+        const liveQuestions = await api.interviews.getQuestions(cat);
+        if (isMounted && liveQuestions && Array.isArray(liveQuestions) && liveQuestions.length > 0) {
+          setQuestions(liveQuestions);
+        }
+      } catch (err) {
+        console.warn("Falling back to curated mock interview questions:", err);
+      } finally {
+        if (isMounted) setIsLoadingQuestions(false);
+      }
+    }
+    loadQuestions();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedCategory]);
+
   // Filter questions by category and difficulty simultaneously
   const filteredQuestions = useMemo(() => {
-    return mockInterviewQuestions.filter((q) => {
+    return questions.filter((q) => {
       const matchesCategory =
         selectedCategory === "All" ||
         q.category.toLowerCase().includes(selectedCategory.toLowerCase());
@@ -130,11 +157,11 @@ export function InterviewPrep() {
 
       return matchesCategory && matchesDifficulty;
     });
-  }, [selectedCategory, selectedDifficulty]);
+  }, [questions, selectedCategory, selectedDifficulty]);
 
   // Session Statistics matching SkillGapAnalysis.jsx metric style
   const stats = useMemo(() => {
-    const total = mockInterviewQuestions.length;
+    const total = questions.length;
     const practicedCount = Object.keys(practicedQuestions).length;
     const scores = Object.values(evaluations).map((e) => e.rawScore).filter(Boolean);
     const avgScore = scores.length > 0
@@ -143,7 +170,8 @@ export function InterviewPrep() {
     const completionPercent = total > 0 ? Math.round((practicedCount / total) * 100) : 0;
 
     return { total, practicedCount, avgScore, completionPercent };
-  }, [practicedQuestions, evaluations]);
+  }, [questions, practicedQuestions, evaluations]);
+
 
   // Toggle question accordion
   const handleToggleQuestion = (id) => {
@@ -234,8 +262,19 @@ export function InterviewPrep() {
       setEvaluations((prev) => ({ ...prev, [question.id]: evalResult }));
       setPracticedQuestions((prev) => ({ ...prev, [question.id]: true }));
       setEvaluatingQuestionId(null);
+
+      // Persist attempt to backend database
+      api.interviews
+        .recordAttempt({
+          questionId: question.id,
+          studentAnswer: answerText,
+          score: baseScore,
+          feedback: `${verdictText} Evaluated score: ${baseScore}/100.`,
+        })
+        .catch((err) => console.warn("Failed to persist attempt:", err));
     }, 700);
   };
+
 
   // Reset practice workspace for a question
   const handleResetPractice = (id) => {
@@ -456,14 +495,14 @@ export function InterviewPrep() {
         <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
           <div>
             <h3 className="text-base font-bold text-[#011940]">
-              Curated Interview Questions ({filteredQuestions.length})
+              Curated Interview Questions ({filteredQuestions.length}){isLoadingQuestions ? " (Updating...)" : ""}
             </h3>
             <p className="text-xs text-[#64748B] mt-0.5">
               Practice questions with model answers, technical talking points, and heuristic diagnostics
             </p>
           </div>
           <span className="text-xs text-[#64748B]">
-            Showing <strong className="text-[#181818]">{filteredQuestions.length}</strong> of {mockInterviewQuestions.length}
+            Showing <strong className="text-[#181818]">{filteredQuestions.length}</strong> of {questions.length}
           </span>
         </div>
 

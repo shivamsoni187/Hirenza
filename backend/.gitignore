@@ -10,3 +10,5 @@ ENV/
 .coverage
 htmlcov/
 *.log
+*.db
+*.sqlite*
