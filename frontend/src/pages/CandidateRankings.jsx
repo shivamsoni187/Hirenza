@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   Users,
@@ -12,86 +12,189 @@ import {
   ArrowUpDown,
   X,
   Award,
+  RefreshCw,
 } from "lucide-react";
 import Button from "../components/Button";
-import { mockCandidates, mockJobs } from "../data/mockData";
+import { api } from "../services/api";
+
+const STATUS_DISPLAY_MAP = {
+  APPLIED: "Under Review",
+  UNDER_REVIEW: "Under Review",
+  SHORTLISTED: "Shortlisted",
+  INTERVIEW_SCHEDULED: "Interview Scheduled",
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+};
 
 export function CandidateRankings() {
-  const [searchParams] = useSearchParams();
-  const initialJobId = searchParams.get("job") || "all";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedJobId = searchParams.get("job") || "all";
 
   // State management
-  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
-  const [candidates, setCandidates] = useState(mockCandidates);
+  const [jobs, setJobs] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [isLoadingCandidates, setIsLoadingCandidates] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [updatingAppId, setUpdatingAppId] = useState(null);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [scoreFilter, setScoreFilter] = useState("All");
   const [sortBy, setSortBy] = useState("score-desc");
-  const [notification, setNotification] = useState("");
+  const [notification, setNotification] = useState(null);
+
+  // Load real job drives for filtering
+  useEffect(() => {
+    let isMounted = true;
+    async function loadJobs() {
+      try {
+        const liveJobs = await api.jobs.getAll();
+        if (isMounted) {
+          setJobs(Array.isArray(liveJobs) ? liveJobs : []);
+        }
+      } catch (err) {
+        console.warn("Could not load job drives for rankings filter:", err.message);
+      }
+    }
+    loadJobs();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Fetch real candidate rankings from backend
+  const fetchRankings = useCallback(async () => {
+    setIsLoadingCandidates(true);
+    setLoadError(null);
+    try {
+      const data = await api.candidates.getRankings(
+        selectedJobId === "all" ? null : selectedJobId
+      );
+      setCandidates(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setLoadError(err.message || "Failed to load candidate rankings. Please verify permissions.");
+      setCandidates([]);
+    } finally {
+      setIsLoadingCandidates(false);
+    }
+  }, [selectedJobId]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function executeFetch() {
+      setIsLoadingCandidates(true);
+      setLoadError(null);
+      try {
+        const data = await api.candidates.getRankings(
+          selectedJobId === "all" ? null : selectedJobId
+        );
+        if (isMounted) {
+          setCandidates(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setLoadError(err.message || "Failed to load candidate rankings.");
+          setCandidates([]);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingCandidates(false);
+        }
+      }
+    }
+    executeFetch();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedJobId]);
 
   // Get current active job (if specific job is selected)
   const activeJob = useMemo(() => {
     if (selectedJobId === "all") return null;
-    return mockJobs.find((j) => j.id === selectedJobId) || null;
-  }, [selectedJobId]);
+    return jobs.find((j) => j.id === selectedJobId) || null;
+  }, [jobs, selectedJobId]);
 
-  // Handle status updates
-  const handleStatusChange = (candId, newStatus) => {
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === candId ? { ...c, status: newStatus } : c))
-    );
-    const candidateName = candidates.find((c) => c.id === candId)?.name || "Candidate";
-    setNotification(`Status for ${candidateName} updated to "${newStatus}"`);
-    setTimeout(() => setNotification(""), 3500);
+  // Handle status updates with real backend persistence
+  const handleStatusChange = async (candidate, newStatus) => {
+    const appId = candidate.application_id || candidate.id;
+    if (!appId || updatingAppId) return;
+
+    setUpdatingAppId(appId);
+    try {
+      const updated = await api.candidates.updateStatus(appId, newStatus);
+      const displayStatus = STATUS_DISPLAY_MAP[updated.status] || updated.status || newStatus;
+
+      setCandidates((prev) =>
+        prev.map((c) =>
+          (c.application_id === appId || c.id === appId)
+            ? { ...c, status: displayStatus }
+            : c
+        )
+      );
+
+      setNotification({
+        type: "success",
+        message: `Status for ${candidate.name} updated to "${displayStatus}"`,
+      });
+      setTimeout(() => setNotification(null), 4000);
+    } catch (err) {
+      setNotification({
+        type: "error",
+        message: `Failed to update status for ${candidate.name}: ${err.message}`,
+      });
+      setTimeout(() => setNotification(null), 6000);
+    } finally {
+      setUpdatingAppId(null);
+    }
   };
 
   // Filter and sort candidates
   const processedCandidates = useMemo(() => {
     let result = [...candidates];
 
-    // 1. Job filter
-    if (selectedJobId !== "all" && activeJob) {
-      result = result.filter(
-        (c) =>
-          c.targetJob.toLowerCase().includes(activeJob.title.toLowerCase()) ||
-          activeJob.title.toLowerCase().includes(c.targetJob.toLowerCase())
-      );
-    }
-
-    // 2. Search filter (Name, Department, Email, Skills)
+    // 1. Search filter (Name, Department, Email, Skills)
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(
         (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.department.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.skills.some((s) => s.toLowerCase().includes(q))
+          (c.name && c.name.toLowerCase().includes(q)) ||
+          (c.department && c.department.toLowerCase().includes(q)) ||
+          (c.email && c.email.toLowerCase().includes(q)) ||
+          (Array.isArray(c.skills) && c.skills.some((s) => s.toLowerCase().includes(q)))
       );
     }
 
-    // 3. Status filter
+    // 2. Status filter
     if (statusFilter !== "All") {
-      result = result.filter((c) => c.status === statusFilter);
+      result = result.filter(
+        (c) => (c.status || "").toLowerCase() === statusFilter.toLowerCase()
+      );
     }
 
-    // 4. Score filter (min match score)
+    // 3. Score filter (min match score)
     if (scoreFilter !== "All") {
       const minScore = parseInt(scoreFilter, 10);
-      result = result.filter((c) => c.matchScore >= minScore);
+      result = result.filter((c) => (c.matchScore ?? c.match_score ?? 0) >= minScore);
     }
 
-    // 5. Sorting (default highest score to lowest)
+    // 4. Sorting (default highest score to lowest)
     result.sort((a, b) => {
-      if (sortBy === "score-desc") return b.matchScore - a.matchScore;
-      if (sortBy === "score-asc") return a.matchScore - b.matchScore;
-      if (sortBy === "cgpa-desc") return b.cgpa - a.cgpa;
-      if (sortBy === "name-asc") return a.name.localeCompare(b.name);
+      const scoreA = a.matchScore ?? a.match_score ?? -1;
+      const scoreB = b.matchScore ?? b.match_score ?? -1;
+      const cgpaA = a.cgpa ?? -1;
+      const cgpaB = b.cgpa ?? -1;
+      const nameA = a.name || "";
+      const nameB = b.name || "";
+
+      if (sortBy === "score-desc") return scoreB - scoreA;
+      if (sortBy === "score-asc") return scoreA - scoreB;
+      if (sortBy === "cgpa-desc") return cgpaB - cgpaA;
+      if (sortBy === "name-asc") return nameA.localeCompare(nameB);
       return 0;
     });
 
     return result;
-  }, [candidates, selectedJobId, activeJob, searchQuery, statusFilter, scoreFilter, sortBy]);
+  }, [candidates, searchQuery, statusFilter, scoreFilter, sortBy]);
 
   // RFC 4180 compliant CSV field escaping
   const escapeCSV = (value) => {
@@ -105,12 +208,15 @@ export function CandidateRankings() {
 
   // Client-side CSV export for Verified Shortlist
   const handleExportCSV = () => {
-    const headers = ["Candidate Name", "CGPA", "Match Score"];
+    const headers = ["Candidate Name", "Email", "Department", "CGPA", "Match Score", "Status"];
 
     const rows = processedCandidates.map((c) => [
       escapeCSV(c.name),
+      escapeCSV(c.email),
+      escapeCSV(c.department),
       escapeCSV(c.cgpa),
-      escapeCSV(c.matchScore),
+      escapeCSV(c.matchScore ?? c.match_score),
+      escapeCSV(c.status),
     ]);
 
     const csvContent = [headers.map(escapeCSV).join(","), ...rows.map((r) => r.join(","))].join("\n");
@@ -120,23 +226,34 @@ export function CandidateRankings() {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `Placera_Shortlist_${activeJob ? activeJob.title.replace(/\s+/g, "_") : "All_Drives"}.csv`
+      `Placera_Shortlist_${activeJob ? (activeJob.title || "Drive").replace(/\s+/g, "_") : "All_Drives"}.csv`
     );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setNotification(`Exported ${processedCandidates.length} candidate records to CSV.`);
-    setTimeout(() => setNotification(""), 3500);
+    setNotification({
+      type: "success",
+      message: `Exported ${processedCandidates.length} candidate records to CSV.`,
+    });
+    setTimeout(() => setNotification(null), 3500);
   };
 
   const resetFilters = () => {
-    setSelectedJobId("all");
+    setSearchParams({});
     setSearchQuery("");
     setStatusFilter("All");
     setScoreFilter("All");
     setSortBy("score-desc");
+  };
+
+  const handleJobSelectChange = (newJobId) => {
+    if (newJobId === "all") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ job: newJobId });
+    }
   };
 
   const getStatusBadge = (status) => {
@@ -145,6 +262,8 @@ export function CandidateRankings() {
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "Shortlisted":
         return "bg-[#FBB72E]/15 text-[#181818] border-[#FBB72E]/40";
+      case "Selected":
+        return "bg-purple-50 text-purple-700 border-purple-200";
       case "Rejected":
         return "bg-rose-50 text-rose-700 border-rose-200";
       case "Under Review":
@@ -152,6 +271,15 @@ export function CandidateRankings() {
         return "bg-slate-100 text-slate-700 border-slate-200";
     }
   };
+
+  const avgMatchScore = useMemo(() => {
+    if (processedCandidates.length === 0) return 0;
+    const total = processedCandidates.reduce(
+      (acc, c) => acc + (c.matchScore ?? c.match_score ?? 0),
+      0
+    );
+    return Math.round(total / processedCandidates.length);
+  }, [processedCandidates]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
@@ -170,22 +298,48 @@ export function CandidateRankings() {
           </p>
         </div>
 
-        <Button variant="secondary" icon={Download} onClick={handleExportCSV}>
-          Export Verified Shortlist
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={RefreshCw}
+            onClick={fetchRankings}
+            disabled={isLoadingCandidates}
+          >
+            Refresh
+          </Button>
+          <Button
+            variant="secondary"
+            icon={Download}
+            onClick={handleExportCSV}
+            disabled={processedCandidates.length === 0}
+          >
+            Export Verified Shortlist
+          </Button>
+        </div>
       </div>
 
       {/* Notification Toast */}
       {notification && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between shadow-sm animate-in fade-in duration-300">
+        <div
+          className={`p-4 rounded-2xl border text-sm flex items-center justify-between shadow-sm animate-in fade-in duration-300 ${
+            notification.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span className="font-semibold">{notification}</span>
+            {notification.type === "success" ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            )}
+            <span className="font-semibold">{notification.message}</span>
           </div>
           <button
             type="button"
-            onClick={() => setNotification("")}
-            className="text-emerald-600 hover:text-emerald-800 p-1"
+            onClick={() => setNotification(null)}
+            className="p-1 hover:opacity-75"
           >
             <X className="w-4 h-4" />
           </button>
@@ -196,29 +350,26 @@ export function CandidateRankings() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
           <span className="text-xs text-[#64748B] block font-medium">Ranked Candidates</span>
-          <span className="text-2xl font-bold text-[#011940]">{processedCandidates.length}</span>
+          <span className="text-2xl font-bold text-[#011940]">
+            {isLoadingCandidates ? "..." : processedCandidates.length}
+          </span>
         </div>
         <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
           <span className="text-xs text-[#64748B] block font-medium">Shortlisted</span>
           <span className="text-2xl font-bold text-[#181818]">
-            {processedCandidates.filter((c) => c.status === "Shortlisted").length}
+            {isLoadingCandidates ? "..." : processedCandidates.filter((c) => c.status === "Shortlisted").length}
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
           <span className="text-xs text-[#64748B] block font-medium">Interview Scheduled</span>
           <span className="text-2xl font-bold text-emerald-700">
-            {processedCandidates.filter((c) => c.status === "Interview Scheduled").length}
+            {isLoadingCandidates ? "..." : processedCandidates.filter((c) => c.status === "Interview Scheduled").length}
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
           <span className="text-xs text-[#64748B] block font-medium">Avg Match Score</span>
           <span className="text-2xl font-bold text-[#011940]">
-            {processedCandidates.length > 0
-              ? `${Math.round(
-                  processedCandidates.reduce((acc, c) => acc + c.matchScore, 0) /
-                    processedCandidates.length
-                )}%`
-              : "0%"}
+            {isLoadingCandidates ? "..." : `${avgMatchScore}%`}
           </span>
         </div>
       </div>
@@ -228,7 +379,11 @@ export function CandidateRankings() {
         <div className="p-5 rounded-3xl bg-gradient-to-r from-[#011940] to-[#072658] text-white shadow-md border border-[#0f2d5c] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <img
-              src={activeJob.logo}
+              src={
+                activeJob.logo ||
+                activeJob.company_logo_url ||
+                "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80"
+              }
               alt={activeJob.company}
               className="w-12 h-12 rounded-2xl object-cover ring-2 ring-white/20 shrink-0"
             />
@@ -238,22 +393,22 @@ export function CandidateRankings() {
                   Target Recruitment Drive
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/20">
-                  {activeJob.category}
+                  {activeJob.category || "General"}
                 </span>
               </div>
               <h3 className="text-lg font-bold text-white mt-0.5">
                 {activeJob.title} • <span className="text-slate-300 font-medium">{activeJob.company}</span>
               </h3>
               <p className="text-xs text-slate-300 mt-0.5">
-                {activeJob.location} • <strong className="text-white">{activeJob.salary}</strong> • Min CGPA:{" "}
-                <strong className="text-[#FBB72E]">{activeJob.minCgpa}</strong>
+                {activeJob.location} • <strong className="text-white">{activeJob.salary || activeJob.salary_range}</strong> • Min CGPA:{" "}
+                <strong className="text-[#FBB72E]">{activeJob.minCgpa ?? activeJob.min_cgpa ?? "7.0"}</strong>
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-slate-300">Target Skills:</span>
-            {activeJob.skillsRequired.slice(0, 4).map((skill, idx) => (
+            {(activeJob.skillsRequired || activeJob.skills_required || []).slice(0, 4).map((skill, idx) => (
               <span
                 key={idx}
                 className="px-2 py-0.5 rounded-md bg-white/10 text-white text-[11px] border border-white/15"
@@ -270,17 +425,17 @@ export function CandidateRankings() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* 1. Target Job Filter */}
           <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
               <Briefcase className="w-3.5 h-3.5 text-[#011940]" />
               Filter by Job Drive
             </label>
             <select
               value={selectedJobId}
-              onChange={(e) => setSelectedJobId(e.target.value)}
+              onChange={(e) => handleJobSelectChange(e.target.value)}
               className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-xl px-3 py-2 text-xs text-[#181818] font-medium focus:outline-none focus:ring-2 focus:ring-[#011940]"
             >
-              <option value="all">All Campus Job Drives</option>
-              {mockJobs.map((j) => (
+              <option value="all">All Campus Job Drives ({jobs.length} drives)</option>
+              {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
                   {j.title} ({j.company})
                 </option>
@@ -290,7 +445,7 @@ export function CandidateRankings() {
 
           {/* 2. Search Candidate */}
           <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
               <Search className="w-3.5 h-3.5 text-[#64748B]" />
               Search Candidates
             </label>
@@ -300,7 +455,7 @@ export function CandidateRankings() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Name, dept, or skill..."
-                className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-xl pl-3 pr-3 py-2 text-xs text-[#181818] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#011940]"
+                className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-xl pl-3 pr-8 py-2 text-xs text-[#181818] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#011940]"
               />
               {searchQuery && (
                 <button
@@ -317,7 +472,7 @@ export function CandidateRankings() {
           {/* 3. Status Filter & Score Filter */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1">
+              <label className="text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1">
                 <Filter className="w-3 h-3 text-[#64748B]" />
                 Status
               </label>
@@ -329,13 +484,14 @@ export function CandidateRankings() {
                 <option value="All">All Statuses</option>
                 <option value="Shortlisted">Shortlisted</option>
                 <option value="Interview Scheduled">Interview</option>
+                <option value="Selected">Selected</option>
                 <option value="Under Review">Under Review</option>
                 <option value="Rejected">Rejected</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1">
+              <label className="text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1">
                 <Award className="w-3 h-3 text-[#64748B]" />
                 Min Score
               </label>
@@ -354,7 +510,7 @@ export function CandidateRankings() {
 
           {/* 4. Sorting Control */}
           <div>
-            <label className="block text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-[#181818] mb-1 flex items-center gap-1.5">
               <ArrowUpDown className="w-3.5 h-3.5 text-[#011940]" />
               Sort Leaderboard
             </label>
@@ -396,28 +552,50 @@ export function CandidateRankings() {
 
       {/* Candidate Rankings Leaderboard */}
       <div className="rounded-3xl bg-white border border-[#E2E8F0] shadow-sm overflow-hidden">
-        {processedCandidates.length === 0 ? (
+        {isLoadingCandidates ? (
+          <div className="p-12 text-center space-y-3">
+            <RefreshCw className="w-8 h-8 text-[#011940] animate-spin mx-auto" />
+            <h3 className="text-base font-bold text-[#011940]">Loading candidate leaderboard...</h3>
+            <p className="text-xs text-[#64748B]">Querying verified student applications and semantic match scores.</p>
+          </div>
+        ) : loadError ? (
+          <div className="p-12 text-center space-y-4 bg-rose-50/40">
+            <AlertCircle className="w-10 h-10 text-rose-600 mx-auto" />
+            <div>
+              <h3 className="text-base font-bold text-rose-950">Failed to load candidate rankings</h3>
+              <p className="text-xs text-rose-700 max-w-md mx-auto mt-1">{loadError}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={fetchRankings}>
+              Try Again
+            </Button>
+          </div>
+        ) : processedCandidates.length === 0 ? (
           /* Empty State */
           <div className="p-12 text-center space-y-4">
             <div className="w-16 h-16 rounded-2xl bg-[#011940]/5 border border-[#011940]/10 flex items-center justify-center mx-auto text-[#011940]">
               <Users className="w-8 h-8 text-[#64748B]" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#011940]">No candidates match the selected filters</h3>
+              <h3 className="text-base font-bold text-[#011940]">No candidate records found</h3>
               <p className="text-xs text-[#64748B] max-w-md mx-auto mt-1">
-                There are currently no candidate records meeting your search query, minimum score threshold, or status criteria.
+                {selectedJobId !== "all"
+                  ? "No student applications have been submitted for this campus placement drive yet."
+                  : "There are currently no candidate records meeting your search query, minimum score threshold, or status criteria."}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={resetFilters}>
-              Clear Filters & Show All Candidates
-            </Button>
+            {(searchQuery || statusFilter !== "All" || scoreFilter !== "All" || selectedJobId !== "all") && (
+              <Button variant="outline" size="sm" onClick={resetFilters}>
+                Clear Filters & Show All
+              </Button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-[#E2E8F0]">
             {processedCandidates.map((candidate, idx) => {
-              // Check if candidate matches target drive required skills
-              const targetSkills = activeJob ? activeJob.skillsRequired : [];
-              const isBelowCgpa = activeJob && candidate.cgpa < activeJob.minCgpa;
+              const targetSkills = activeJob ? (activeJob.skillsRequired || activeJob.skills_required || []) : [];
+              const minCutoff = activeJob ? parseFloat(activeJob.minCgpa ?? activeJob.min_cgpa ?? 0) : 0;
+              const isBelowCgpa = activeJob && candidate.cgpa && candidate.cgpa < minCutoff;
+              const isUpdating = updatingAppId === (candidate.application_id || candidate.id);
 
               return (
                 <div
@@ -442,7 +620,10 @@ export function CandidateRankings() {
                     </div>
 
                     <img
-                      src={candidate.avatar}
+                      src={
+                        candidate.avatar ||
+                        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
+                      }
                       alt={candidate.name}
                       className="w-12 h-12 rounded-2xl object-cover ring-2 ring-[#E2E8F0] shrink-0"
                     />
@@ -452,13 +633,15 @@ export function CandidateRankings() {
                         <h3 className="text-base font-bold text-[#181818] group-hover:text-[#011940] transition-colors">
                           {candidate.name}
                         </h3>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#011940]/10 text-[#011940] font-bold">
-                          CGPA: {candidate.cgpa}
-                        </span>
+                        {candidate.cgpa && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#011940]/10 text-[#011940] font-bold">
+                            CGPA: {candidate.cgpa}
+                          </span>
+                        )}
                         {isBelowCgpa && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold flex items-center gap-1">
                             <AlertCircle className="w-3 h-3" />
-                            Below {activeJob.minCgpa} Cutoff
+                            Below {minCutoff} Cutoff
                           </span>
                         )}
                       </div>
@@ -469,31 +652,33 @@ export function CandidateRankings() {
                       </p>
 
                       <p className="text-xs text-[#64748B]">
-                        Applied for: <strong className="text-[#181818]">{candidate.targetJob}</strong> •{" "}
-                        <span>Applied on {candidate.appliedDate}</span>
+                        Applied for: <strong className="text-[#181818]">{candidate.targetJob || "Campus Drive"}</strong>
+                        {candidate.appliedDate && <span> • Applied on {candidate.appliedDate}</span>}
                       </p>
 
-                      {/* Skills Chips (Highlighted if matching target drive) */}
-                      <div className="flex flex-wrap gap-1.5 pt-1.5">
-                        {candidate.skills.map((skill, sIdx) => {
-                          const isSkillMatched = targetSkills.some(
-                            (ts) => ts.toLowerCase() === skill.toLowerCase()
-                          );
-                          return (
-                            <span
-                              key={sIdx}
-                              className={`text-[10px] px-2 py-0.5 rounded-md font-medium border ${
-                                isSkillMatched
-                                  ? "bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold"
-                                  : "bg-[#F5F7FB] text-[#181818] border-[#E2E8F0]"
-                              }`}
-                            >
-                              {skill}
-                              {isSkillMatched && " ✓"}
-                            </span>
-                          );
-                        })}
-                      </div>
+                      {/* Skills Chips */}
+                      {Array.isArray(candidate.skills) && candidate.skills.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1.5">
+                          {candidate.skills.slice(0, 6).map((skill, sIdx) => {
+                            const isSkillMatched = targetSkills.some(
+                              (ts) => ts.toLowerCase() === skill.toLowerCase()
+                            );
+                            return (
+                              <span
+                                key={sIdx}
+                                className={`text-[10px] px-2 py-0.5 rounded-md font-medium border ${
+                                  isSkillMatched
+                                    ? "bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold"
+                                    : "bg-[#F5F7FB] text-[#181818] border-[#E2E8F0]"
+                                }`}
+                              >
+                                {skill}
+                                {isSkillMatched && " ✓"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -504,40 +689,51 @@ export function CandidateRankings() {
                       <span className="text-[11px] text-[#64748B] block font-medium">Vector Match</span>
                       <div className="flex items-center gap-2">
                         <span className="text-2xl font-black text-[#011940]">
-                          {candidate.matchScore}%
+                          {(candidate.matchScore ?? candidate.match_score) !== null
+                            ? `${candidate.matchScore ?? candidate.match_score}%`
+                            : "N/A"}
                         </span>
-                        <div className="w-12 bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden hidden sm:block">
-                          <div
-                            className="bg-[#FBB72E] h-2 rounded-full"
-                            style={{ width: `${candidate.matchScore}%` }}
-                          />
-                        </div>
+                        {(candidate.matchScore ?? candidate.match_score) !== null && (
+                          <div className="w-12 bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden hidden sm:block">
+                            <div
+                              className="bg-[#FBB72E] h-2 rounded-full"
+                              style={{ width: `${candidate.matchScore ?? candidate.match_score}%` }}
+                            />
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Status Changer Dropdown */}
                     <div className="space-y-1">
                       <span className="text-[10px] text-[#64748B] block font-medium">Pipeline Status</span>
-                      <select
-                        value={candidate.status}
-                        onChange={(e) => handleStatusChange(candidate.id, e.target.value)}
-                        className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#011940] cursor-pointer ${getStatusBadge(
-                          candidate.status
-                        )}`}
-                      >
-                        <option value="Under Review">Under Review</option>
-                        <option value="Shortlisted">Shortlisted</option>
-                        <option value="Interview Scheduled">Interview Scheduled</option>
-                        <option value="Rejected">Rejected</option>
-                      </select>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          disabled={isUpdating}
+                          value={candidate.status}
+                          onChange={(e) => handleStatusChange(candidate, e.target.value)}
+                          className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#011940] cursor-pointer disabled:opacity-50 ${getStatusBadge(
+                            candidate.status
+                          )}`}
+                        >
+                          <option value="Under Review">Under Review</option>
+                          <option value="Shortlisted">Shortlisted</option>
+                          <option value="Interview Scheduled">Interview Scheduled</option>
+                          <option value="Selected">Selected</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+                        {isUpdating && (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#011940]" />
+                        )}
+                      </div>
                     </div>
 
                     {/* Full Audit Action Button */}
                     <div className="pt-3 sm:pt-0">
                       <Link
                         to={`/placement/match-results?job=${
-                          activeJob ? activeJob.id : "job_01"
-                        }&candidate=${candidate.id}`}
+                          candidate.job_id || (activeJob ? activeJob.id : "")
+                        }&candidate=${candidate.student_id || candidate.id}`}
                       >
                         <Button variant="outline" size="sm" icon={Target}>
                           Audit Match
@@ -556,4 +752,3 @@ export function CandidateRankings() {
 }
 
 export default CandidateRankings;
-
