@@ -21,11 +21,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import Button from "../components/Button";
-import { mockJobs } from "../data/mockData";
 import { api } from "../services/api";
 
 export function JobManagement() {
-  const [jobs, setJobs] = useState(mockJobs);
+  const [jobs, setJobs] = useState([]);
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("All");
@@ -34,6 +33,7 @@ export function JobManagement() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   // New Job Form State
   const initialJobForm = {
@@ -66,11 +66,11 @@ export function JobManagement() {
       setIsLoadingJobs(true);
       try {
         const liveJobs = await api.jobs.getAll();
-        if (isMounted && Array.isArray(liveJobs) && liveJobs.length > 0) {
-          setJobs(liveJobs);
+        if (isMounted) {
+          setJobs(Array.isArray(liveJobs) ? liveJobs : []);
         }
       } catch (err) {
-        console.warn("Could not load backend jobs, keeping mock data:", err);
+        console.warn("Could not load backend jobs:", err.message);
       } finally {
         if (isMounted) setIsLoadingJobs(false);
       }
@@ -246,6 +246,7 @@ export function JobManagement() {
     const nextStatus = currentJob.status.toLowerCase() === "active" ? "Closed" : "Active";
 
     try {
+      setErrorMessage("");
       const updated = await api.jobs.updateStatus(jobId, nextStatus);
       setJobs((prevJobs) =>
         prevJobs.map((j) => (j.id === jobId ? { ...j, status: updated.status } : j))
@@ -253,12 +254,8 @@ export function JobManagement() {
       setSuccessMessage(`Drive "${currentJob.title}" status changed to ${updated.status}.`);
       setTimeout(() => setSuccessMessage(""), 3500);
     } catch (err) {
-      // Local fallback for offline mode
-      setJobs((prevJobs) =>
-        prevJobs.map((j) => (j.id === jobId ? { ...j, status: nextStatus } : j))
-      );
-      setSuccessMessage(`Drive "${currentJob.title}" status changed to ${nextStatus}.`);
-      setTimeout(() => setSuccessMessage(""), 3500);
+      setErrorMessage(err.message || "Failed to update job drive status. Please verify permissions.");
+      setTimeout(() => setErrorMessage(""), 5000);
     }
   };
 
@@ -310,6 +307,23 @@ export function JobManagement() {
             type="button"
             onClick={() => setSuccessMessage("")}
             className="text-emerald-600 hover:text-emerald-800 p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Error Notification Banner */}
+      {errorMessage && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center justify-between shadow-sm animate-in fade-in duration-300">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span className="font-semibold">{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMessage("")}
+            className="text-rose-600 hover:text-rose-800 p-1"
           >
             <X className="w-4 h-4" />
           </button>
@@ -475,7 +489,14 @@ export function JobManagement() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] text-xs">
-                {filteredJobs.length === 0 ? (
+                {isLoadingJobs ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-[#64748B]">
+                      <RefreshCw className="w-8 h-8 text-[#011940] animate-spin mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-[#181818]">Loading campus recruitment drives...</p>
+                    </td>
+                  </tr>
+                ) : filteredJobs.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-[#64748B]">
                       <Briefcase className="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -615,7 +636,12 @@ export function JobManagement() {
       ) : (
         /* Card Grid View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredJobs.length === 0 ? (
+          {isLoadingJobs ? (
+            <div className="col-span-full py-12 text-center text-[#64748B] bg-white rounded-3xl border border-[#E2E8F0]">
+              <RefreshCw className="w-8 h-8 text-[#011940] animate-spin mx-auto mb-2" />
+              <p className="text-sm font-semibold text-[#181818]">Loading campus recruitment drives...</p>
+            </div>
+          ) : filteredJobs.length === 0 ? (
             <div className="col-span-full py-12 text-center text-[#64748B] bg-white rounded-3xl border border-[#E2E8F0]">
               <Briefcase className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-sm font-semibold text-[#181818]">No recruitment drives match your filter.</p>
