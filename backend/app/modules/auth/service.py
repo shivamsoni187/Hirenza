@@ -1,14 +1,30 @@
-"""Authentication and user provisioning business logic service."""
-
-import uuid
+from datetime import datetime, timedelta, timezone
+import hashlib
+import logging
+import secrets
 from typing import Optional, Tuple
+import uuid
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import settings
+from app.core.email import is_smtp_configured, send_password_reset_email
 from app.core.security import create_access_token, get_password_hash, verify_password
-from app.modules.auth.schemas import LoginRequest, RegisterRequest, UserPublic
+from app.modules.auth.models import PasswordResetToken
+from app.modules.auth.schemas import (
+    ForgotPasswordRequest,
+    GoogleAuthRequest,
+    LoginRequest,
+    MessageResponse,
+    RegisterRequest,
+    ResetPasswordRequest,
+    UserPublic,
+    VerifyResetTokenRequest,
+)
 from app.modules.users.models import PlacementOfficerProfile, StudentProfile, User
+
+logger = logging.getLogger("placera.auth")
 
 
 def build_user_public(user: User) -> UserPublic:
@@ -202,3 +218,272 @@ class AuthService:
             }
         )
         return user, token
+
+    @classmethod
+    def forgot_password(cls, db: Session, payload: ForgotPasswordRequest) -> MessageResponse:
+        """Processes a password reset request.
+
+        Generates a single-use, time-limited cryptographic token, stores its SHA-256 hash,
+        and sends the recovery link via configured SMTP. Returns an identical generic success
+        message regardless of account existence to prevent enumeration.
+        """
+        if not is_smtp_configured():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Email delivery service is not configured on this server.",
+            )
+
+        canonical_email = payload.email.strip().lower()
+        user = cls.get_user_by_email(db, canonical_email)
+
+        if user and user.is_active:
+            # Generate 256-bit cryptographically secure raw token
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+            # Revoke previous unconsumed tokens for this user
+            existing_tokens = (
+                db.execute(
+                    select(PasswordResetToken).where(
+                        PasswordResetToken.user_id == user.id,
+                        PasswordResetToken.is_consumed == False,  # noqa: E712
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for t in existing_tokens:
+                t.is_consumed = True
+
+            expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.RESET_TOKEN_EXPIRE_MINUTES)
+            reset_record = PasswordResetToken(
+                user_id=user.id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+                is_consumed=False,
+            )
+            db.add(reset_record)
+            db.commit()
+
+            reset_link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw_token}"
+            success, detail = send_password_reset_email(user.email, reset_link)
+            if not success:
+                logger.error("Failed to send reset email to user %s: %s", user.id, detail)
+
+        return MessageResponse(
+            message="If an account exists with that email address, password reset instructions have been sent."
+        )
+
+    @classmethod
+    def verify_reset_token(cls, db: Session, payload: VerifyResetTokenRequest) -> MessageResponse:
+        """Verifies if a raw reset token is present, unconsumed, and not expired."""
+        token_hash = hashlib.sha256(payload.token.strip().encode("utf-8")).hexdigest()
+        stmt = select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+        record = db.execute(stmt).scalar_one_or_none()
+
+        if not record or record.is_consumed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password reset link is invalid or has already been used.",
+            )
+
+        now = datetime.now(timezone.utc)
+        exp = record.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+
+        if exp < now:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password reset link has expired. Please request a new one.",
+            )
+
+        return MessageResponse(message="Password reset token is valid.")
+
+    @classmethod
+    def reset_password(cls, db: Session, payload: ResetPasswordRequest) -> MessageResponse:
+        """Consumes a valid reset token and atomically updates user password hash."""
+        token_hash = hashlib.sha256(payload.token.strip().encode("utf-8")).hexdigest()
+        stmt = select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+        record = db.execute(stmt).scalar_one_or_none()
+
+        if not record or record.is_consumed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password reset link is invalid or has already been used.",
+            )
+
+        now = datetime.now(timezone.utc)
+        exp = record.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+
+        if exp < now:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password reset link has expired. Please request a new one.",
+            )
+
+        user = cls.get_user_by_id(db, record.user_id)
+        if not user or not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Associated user account is invalid or deactivated.",
+            )
+
+        # Mark token consumed and update password hash atomically
+        record.is_consumed = True
+        user.hashed_password = get_password_hash(payload.new_password)
+
+        # Revoke all remaining tokens for this user
+        existing_tokens = (
+            db.execute(
+                select(PasswordResetToken).where(
+                    PasswordResetToken.user_id == user.id,
+                    PasswordResetToken.is_consumed == False,  # noqa: E712
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for t in existing_tokens:
+            t.is_consumed = True
+
+        db.commit()
+
+        return MessageResponse(
+            message="Your password has been reset successfully. You can now log in with your new credentials."
+        )
+
+    @classmethod
+    def authenticate_or_register_google(
+        cls, db: Session, payload: GoogleAuthRequest
+    ) -> Tuple[User, str]:
+        """Validates Google ID token and authenticates or provisions student account.
+
+        Enforces:
+        1. Google signature, issuer, audience, and expiration verification.
+        2. Verified email claim.
+        3. Safe account linking: prevents account takeover if already linked to another Google ID.
+        4. Strict role authorization: public Google registration ALWAYS creates a 'student' account.
+        """
+        if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_ID.strip():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Google Sign-In is not configured on this server.",
+            )
+
+        try:
+            from google.auth.transport import requests as google_requests
+            from google.oauth2 import id_token
+
+            id_info = id_token.verify_oauth2_token(
+                payload.id_token.strip(),
+                google_requests.Request(),
+                settings.GOOGLE_CLIENT_ID.strip(),
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Google ID token verification failed: {str(exc)}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        email = id_info.get("email")
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google token payload does not contain an email address.",
+            )
+
+        email_verified = id_info.get("email_verified", False)
+        if not email_verified:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google account email is not verified by Google.",
+            )
+
+        google_sub = id_info.get("sub")
+        if not google_sub:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google token payload does not contain a subject identifier.",
+            )
+
+        name = id_info.get("name") or email.split("@")[0]
+        picture = id_info.get("picture")
+        canonical_email = email.strip().lower()
+
+        # Check if user already exists
+        user = cls.get_user_by_email(db, canonical_email)
+        if user:
+            if not user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Account is inactive. Please contact your placement administrator.",
+                )
+
+            # Prevent hijacking an account linked to another Google sub
+            if user.google_id and user.google_id != google_sub:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This Placera account is linked to a different Google account.",
+                )
+
+            # Link Google identity
+            if not user.google_id:
+                user.google_id = google_sub
+                user.is_verified = True
+                if not user.auth_provider or user.auth_provider == "email":
+                    user.auth_provider = "google"
+
+            # Populate avatar if empty
+            if picture:
+                if user.role == "student" and user.student_profile and not user.student_profile.avatar_url:
+                    user.student_profile.avatar_url = picture
+                elif user.role == "placement_officer" and user.officer_profile and not user.officer_profile.avatar_url:
+                    user.officer_profile.avatar_url = picture
+
+            db.commit()
+            db.refresh(user)
+        else:
+            # Provisions a new student. Non-students cannot register through public Google sign-in.
+            random_password_hash = get_password_hash(secrets.token_urlsafe(32))
+            try:
+                user = User(
+                    email=canonical_email,
+                    hashed_password=random_password_hash,
+                    role="student",
+                    is_active=True,
+                    is_verified=True,
+                    auth_provider="google",
+                    google_id=google_sub,
+                )
+                db.add(user)
+                db.flush()
+
+                profile = StudentProfile(
+                    user_id=user.id,
+                    full_name=name.strip(),
+                    avatar_url=picture,
+                    college="Engineering College",
+                    department="Computer Science",
+                    graduation_year=2026,
+                    readiness_score=0,
+                )
+                db.add(profile)
+                db.commit()
+                db.refresh(user)
+            except Exception:
+                db.rollback()
+                raise
+
+        token = create_access_token(
+            data={
+                "sub": str(user.id),
+                "role": user.role,
+                "email": user.email,
+            }
+        )
+        return user, token
+

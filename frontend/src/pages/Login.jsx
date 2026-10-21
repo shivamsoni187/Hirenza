@@ -7,12 +7,13 @@ import {
   Briefcase,
   ArrowRight,
   AlertCircle,
+  CheckCircle2,
   X,
-  Info,
   KeyRound,
 } from "lucide-react";
 import { api, isPlacementRole, normalizeRole } from "../services/api";
 import Button from "../components/Button";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 
 export function Login() {
   const navigate = useNavigate();
@@ -23,8 +24,8 @@ export function Login() {
   const isPlacement = isPlacementRole(initialRole);
 
   const [role, setRole] = useState(isPlacement ? "placement_officer" : "student");
-  const [email, setEmail] = useState(isPlacement ? "priya.nair@placera.edu" : "aarav.sharma@placera.edu");
-  const [password, setPassword] = useState(isPlacement ? "admin2026" : "password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,20 +35,7 @@ export function Login() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState("");
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
-
-  const handleQuickFill = (targetRole) => {
-    const isTargetPlacement = isPlacementRole(targetRole);
-    const normalized = isTargetPlacement ? "placement_officer" : "student";
-    setRole(normalized);
-    if (!isTargetPlacement) {
-      setEmail("aarav.sharma@placera.edu");
-      setPassword("password123");
-    } else {
-      setEmail("priya.nair@placera.edu");
-      setPassword("admin2026");
-    }
-    setError("");
-  };
+  const [forgotSuccessMsg, setForgotSuccessMsg] = useState("");
 
   // Keyboard accessibility: Escape to close modal
   useEffect(() => {
@@ -77,8 +65,9 @@ export function Login() {
     setError("");
 
     try {
-      await api.auth.login({ email, password, role: normalizeRole(role) });
-      const targetPath = isPlacementRole(role) ? "/placement/dashboard" : "/student/dashboard";
+      const { user } = await api.auth.login({ email, password, role: normalizeRole(role) });
+      // Role-specific redirect strictly determined by backend-returned role
+      const targetPath = isPlacementRole(user.role) ? "/placement/dashboard" : "/student/dashboard";
       navigate(targetPath, { replace: true });
     } catch (err) {
       setError(err?.message || "Invalid credentials. Please try again.");
@@ -91,6 +80,7 @@ export function Login() {
     setForgotEmail(email || "");
     setForgotError("");
     setForgotSubmitted(false);
+    setForgotSuccessMsg("");
     setIsForgotOpen(true);
   };
 
@@ -100,7 +90,7 @@ export function Login() {
     setForgotSubmitted(false);
   };
 
-  const handleForgotSubmit = (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setForgotError("");
 
@@ -117,10 +107,20 @@ export function Login() {
     }
 
     setForgotLoading(true);
-    setTimeout(() => {
-      setForgotLoading(false);
+    try {
+      const res = await api.auth.forgotPassword({ email: trimmed });
+      setForgotSuccessMsg(
+        res?.message ||
+          "If an account exists with that email address, password reset instructions have been sent."
+      );
       setForgotSubmitted(true);
-    }, 600);
+    } catch (err) {
+      setForgotError(
+        err?.message || "Failed to submit password recovery request. Please try again."
+      );
+    } finally {
+      setForgotLoading(false);
+    }
   };
 
   return (
@@ -130,24 +130,22 @@ export function Login() {
           <div className="w-10 h-10 rounded-xl bg-[#FBB72E] p-1.5 shadow-md shadow-[#FBB72E]/25 group-hover:scale-105 transition-transform flex items-center justify-center">
             <img src="/logo.svg" alt="Placera" className="w-full h-full object-contain" />
           </div>
-          <span className="text-2xl font-bold tracking-tight text-[#011940]">
-            Placera
-          </span>
+          <span className="text-2xl font-bold tracking-tight text-[#011940]">Placera</span>
         </Link>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[#011940]">Welcome back</h2>
-        <p className="mt-2 text-sm text-[#64748B]">
-          Sign in to your campus placement portal
-        </p>
+        <p className="mt-2 text-sm text-[#64748B]">Sign in to your campus placement portal</p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
         <div className="bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-xl">
-          
           {/* Role Selector Tabs */}
           <div className="grid grid-cols-2 gap-2 p-1 bg-[#F5F7FB] rounded-xl mb-6 border border-[#E2E8F0]">
             <button
               type="button"
-              onClick={() => handleQuickFill("student")}
+              onClick={() => {
+                setRole("student");
+                setError("");
+              }}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 !isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
@@ -159,7 +157,10 @@ export function Login() {
             </button>
             <button
               type="button"
-              onClick={() => handleQuickFill("placement_officer")}
+              onClick={() => {
+                setRole("placement_officer");
+                setError("");
+              }}
               className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 isPlacementRole(role)
                   ? "bg-[#011940] text-white shadow-sm"
@@ -171,25 +172,16 @@ export function Login() {
             </button>
           </div>
 
-          {/* Quick Demo Credentials Pill */}
-          <div className="mb-6 p-3 rounded-xl bg-[#F5F7FB] border border-[#E2E8F0] flex items-center justify-between text-xs">
-            <span className="text-[#64748B]">Quick Test:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill("student")}
-                className="text-[#011940] hover:underline font-semibold cursor-pointer"
-              >
-                Use Student Demo
-              </button>
-              <span className="text-slate-300">•</span>
-              <button
-                type="button"
-                onClick={() => handleQuickFill("placement")}
-                className="text-[#011940] hover:underline font-semibold cursor-pointer"
-              >
-                Use TPO Demo
-              </button>
+          {/* Google Sign-In Integration */}
+          <div className="mb-6">
+            <GoogleAuthButton label="Continue with Google" />
+            <div className="relative my-5">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#E2E8F0]" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-white px-3 text-[#64748B]">or sign in with email</span>
+              </div>
             </div>
           </div>
 
@@ -220,9 +212,7 @@ export function Login() {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-[#181818]">
-                  Password
-                </label>
+                <label className="block text-xs font-semibold text-[#181818]">Password</label>
                 <button
                   type="button"
                   onClick={handleOpenForgot}
@@ -292,7 +282,7 @@ export function Login() {
                     Reset Your Password
                   </h3>
                   <p className="text-xs text-[#64748B] mt-0.5">
-                    Enter your registered email address to request a password reset.
+                    Enter your registered email address to receive a secure recovery link.
                   </p>
                 </div>
               </div>
@@ -315,7 +305,7 @@ export function Login() {
               </div>
             )}
 
-            {/* Form or Demo Notice State */}
+            {/* Form or Real Success State */}
             {!forgotSubmitted ? (
               <form onSubmit={handleForgotSubmit} className="space-y-4">
                 <div>
@@ -363,22 +353,17 @@ export function Login() {
                 </div>
               </form>
             ) : (
-              <div className="space-y-5">
-                {/* Honest Demo Mode Disclaimer */}
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-2">
-                  <div className="flex items-center gap-2 font-bold text-xs">
-                    <Info className="w-4 h-4 text-[#FBB72E] shrink-0" />
-                    <span>Demo Mode Active</span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-amber-800">
-                    <strong>Demo mode:</strong> Password reset emails are not available yet because email services are not connected in this frontend prototype.
-                  </p>
-                  <p className="text-[11px] text-amber-700">
-                    A reset request for <strong>{forgotEmail}</strong> was simulated locally. You can use the quick demo credentials on the sign-in screen to access the portal directly.
+              <div className="space-y-5 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+                  <CheckCircle2 className="w-8 h-8" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-base font-bold text-[#011940]">Recovery Email Dispatched</h4>
+                  <p className="text-xs text-[#64748B] leading-relaxed">
+                    {forgotSuccessMsg}
                   </p>
                 </div>
-
-                <div className="pt-2 flex flex-col gap-2">
+                <div className="pt-2">
                   <Button
                     type="button"
                     variant="primary"
@@ -386,7 +371,7 @@ export function Login() {
                     size="md"
                     onClick={handleCloseForgot}
                   >
-                    Back to Login
+                    Return to Login
                   </Button>
                 </div>
               </div>

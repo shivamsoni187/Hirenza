@@ -77,6 +77,26 @@ class RegisterRequest(BaseModel):
             v = value.strip().lower()
             if v in ("placement", "placement_officer", "officer"):
                 return "placement_officer"
-            if v == "student":
-                return "student"
         return value
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class VerifyResetTokenRequest(BaseModel):
+    token: str = Field(..., min_length=10)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=10)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=10)
+
+
+class MessageResponse(BaseModel):
+    message: str
+    detail: Optional[str] = None

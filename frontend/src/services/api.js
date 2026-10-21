@@ -209,23 +209,127 @@ export const api = {
       }
     },
 
-    switchRole(newRole) {
-      const normalizedRole = normalizeRole(newRole);
-      const isPlacement = isPlacementRole(normalizedRole);
-      const user = isPlacement
-        ? { ...mockOfficerUser, role: 'placement_officer' }
-        : { ...mockCurrentUser, role: 'student' };
-      const fakeToken = `placera_token_${Date.now()}_${normalizedRole}`;
-      localStorage.setItem('placera_auth_token', fakeToken);
-      localStorage.setItem('placera_user_role', normalizedRole);
+    async googleLogin(idToken) {
+      const res = await fetch(`${API_BASE_URL}/auth/google`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Google authentication failed';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      const data = await res.json();
+      const token = data.access_token;
+      const user = data.user;
+      const userRole = normalizeRole(user.role);
+
+      localStorage.setItem('placera_auth_token', token);
+      localStorage.setItem('placera_user_role', userRole);
       localStorage.setItem('placera_user', JSON.stringify(user));
-      localStorage.setItem('sb_auth_token', fakeToken);
-      localStorage.setItem('sb_user_role', normalizedRole);
+      localStorage.setItem('sb_auth_token', token);
+      localStorage.setItem('sb_user_role', userRole);
       localStorage.setItem('sb_user', JSON.stringify(user));
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('placera_auth_change'));
       }
-      return { token: fakeToken, user };
+      return { token, user };
+    },
+
+    async forgotPassword({ email }) {
+      const res = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email: (email || '').trim() }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to submit password recovery request.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
+    },
+
+    async verifyResetToken(token) {
+      const res = await fetch(`${API_BASE_URL}/auth/verify-reset-token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ token: (token || '').trim() }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Password reset link is invalid or has expired.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
+    },
+
+    async resetPassword({ token, new_password }) {
+      const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ token: (token || '').trim(), new_password }),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Password reset failed.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
     },
 
     isAuthenticated() {
@@ -682,6 +786,75 @@ export const api = {
         }
         throw err;
       }
+    },
+  },
+
+  // Notifications service (real database-backed)
+  notifications: {
+    async list({ skip = 0, limit = 20, unreadOnly = false } = {}) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      if (!token) {
+        return { items: [], total: 0, unread_count: 0 };
+      }
+      const res = await fetch(`${API_BASE_URL}/notifications?skip=${skip}&limit=${limit}&unread_only=${unreadOnly}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch notifications: ${res.statusText}`);
+      }
+      return await res.json();
+    },
+
+    async getUnreadCount() {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      if (!token) {
+        return { unread_count: 0 };
+      }
+      const res = await fetch(`${API_BASE_URL}/notifications/unread-count`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch unread notification count: ${res.statusText}`);
+      }
+      return await res.json();
+    },
+
+    async markAsRead(notificationId) {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      if (!token) throw new Error('Unauthenticated');
+      const res = await fetch(`${API_BASE_URL}/notifications/${notificationId}/read`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to mark notification as read: ${res.statusText}`);
+      }
+      return await res.json();
+    },
+
+    async markAllAsRead() {
+      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      if (!token) throw new Error('Unauthenticated');
+      const res = await fetch(`${API_BASE_URL}/notifications/read-all`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to mark all notifications as read: ${res.statusText}`);
+      }
+      return await res.json();
     },
   },
 };

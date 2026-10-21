@@ -15,6 +15,7 @@ from app.modules.applications.schemas import (
     ApplicationStatusUpdate,
 )
 from app.modules.jobs.models import JobDrive
+from app.modules.notifications.service import NotificationService
 from app.modules.resumes.models import Resume
 from app.modules.users.models import StudentProfile, User
 
@@ -151,6 +152,18 @@ class ApplicationService:
             match_score_snapshot=score_snapshot,
         )
         db.add(application)
+
+        # Notify student of application submission
+        NotificationService.create_notification(
+            db=db,
+            user_id=student_user.id,
+            type="APPLICATION_SUBMITTED",
+            title=f"Application Submitted: {job.title}",
+            message=f"You successfully submitted your application for {job.title} at {job.company}.",
+            link="/applications",
+            commit=False,
+        )
+
         db.commit()
         db.refresh(application)
 
@@ -318,6 +331,19 @@ class ApplicationService:
         if payload.officer_notes is not None:
             app.officer_notes = payload.officer_notes
         app.updated_at = datetime.now(timezone.utc)
+
+        # Notify student of application status transition
+        company_name = app.job_drive.company if app.job_drive else "Company"
+        job_title = app.job_drive.title if app.job_drive else "Job"
+        NotificationService.create_notification(
+            db=db,
+            user_id=app.student_id,
+            type="APPLICATION_STATUS_UPDATED",
+            title=f"Application Update: {company_name}",
+            message=f"Your application for {job_title} at {company_name} is now '{normalized_status}'.",
+            link="/applications",
+            commit=False,
+        )
 
         db.commit()
         db.refresh(app)

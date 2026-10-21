@@ -15,6 +15,7 @@ import pypdf
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.modules.notifications.service import NotificationService
 from app.modules.resumes.models import Resume
 from app.modules.users.models import StudentProfile, User
 
@@ -311,6 +312,17 @@ class ResumeService:
             if parsed["cgpa"] and not student_profile.cgpa:
                 student_profile.cgpa = parsed["cgpa"]
             db.add(student_profile)
+
+        # Notify student of completed resume processing
+        NotificationService.create_notification(
+            db=db,
+            user_id=current_user.id,
+            type="RESUME_PROCESSED",
+            title="Resume Analysis Completed",
+            message=f"Your resume '{file_name}' has been processed. ATS readiness score: {parsed['ats_score']}%.",
+            link="/student/resume",
+            commit=False,
+        )
 
         db.commit()
         db.refresh(resume)

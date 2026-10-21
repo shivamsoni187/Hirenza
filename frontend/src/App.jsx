@@ -20,6 +20,7 @@ import MatchResults from './pages/MatchResults';
 import SkillGapAnalysis from './pages/SkillGapAnalysis';
 import InterviewPrep from './pages/InterviewPrep';
 import LearningRoadmap from './pages/LearningRoadmap';
+import ResetPassword from './pages/ResetPassword';
 import NotFound from './pages/NotFound';
 
 // Layout wrapper for Authenticated / Dashboard views
@@ -40,7 +41,7 @@ function DashboardLayout({ currentRole, onRoleSwitch }) {
 // Layout wrapper for Public views (Landing, Auth)
 function PublicLayout({ currentRole, onRoleSwitch }) {
   const location = useLocation();
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/register' || location.pathname === '/reset-password';
 
   return (
     <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
@@ -73,7 +74,6 @@ export function App() {
   }, []);
 
   const handleRoleSwitch = (newRole) => {
-    api.auth.switchRole(newRole);
     setCurrentRole(newRole);
   };
 
@@ -85,6 +85,7 @@ export function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
         </Route>
 
         {/* Student Portal Routes */}
