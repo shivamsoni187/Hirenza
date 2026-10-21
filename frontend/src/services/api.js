@@ -776,13 +776,49 @@ export const api = {
 
   // Placement analytics
   analytics: {
-    async getPlacementStats(options = {}) {
+    async getPlacementStats(paramsOrOptions = {}, maybeOptions = {}) {
+      let params = {};
+      let options = {};
+      if (paramsOrOptions && (paramsOrOptions.useFallback !== undefined || paramsOrOptions.throwOnError !== undefined || paramsOrOptions.headers !== undefined)) {
+        options = paramsOrOptions;
+      } else {
+        params = paramsOrOptions || {};
+        options = maybeOptions || {};
+      }
+      const query = new URLSearchParams();
+      if (params.graduation_year || params.graduationYear) {
+        query.set('graduation_year', params.graduation_year || params.graduationYear);
+      }
+      if (params.department) {
+        query.set('department', params.department);
+      }
+      const qs = query.toString() ? `?${query.toString()}` : '';
       try {
-        return await request('/analytics/placement-stats', { throwOnError: true, ...options });
+        return await request(`/analytics/placement-stats${qs}`, { throwOnError: true, ...options });
       } catch (err) {
         if (options.useFallback) {
           await simulateDelay(350);
           return mockPlacementStats;
+        }
+        throw err;
+      }
+    },
+
+    async getRecentActivity(options = {}) {
+      try {
+        return await request('/analytics/recent-activity', { throwOnError: true, ...options });
+      } catch (err) {
+        if (options.useFallback) {
+          await simulateDelay(300);
+          return mockCandidates.map((c) => ({
+            id: c.id,
+            name: c.name,
+            department: c.department,
+            targetJob: c.targetJob,
+            status: c.status,
+            appliedDate: c.appliedDate,
+            timestamp: new Date().toISOString(),
+          }));
         }
         throw err;
       }

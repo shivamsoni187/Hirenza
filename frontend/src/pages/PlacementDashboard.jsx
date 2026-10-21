@@ -12,6 +12,7 @@ import {
   Award,
   Clock,
   CheckCircle2,
+  Calendar,
   ChevronRight,
   GraduationCap,
   ExternalLink,
@@ -29,6 +30,7 @@ export function PlacementDashboard() {
   const [stats, setStats] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [candidates, setCandidates] = useState([]);
+  const [recentActivities, setRecentActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [jobsLoading, setJobsLoading] = useState(true);
@@ -41,7 +43,7 @@ export function PlacementDashboard() {
   // Local filter states for interactive exploration
   const [jobFilter, setJobFilter] = useState("All");
 
-  const handleRetry = async () => {
+  const loadDashboardData = async () => {
     setLoading(true);
     setError(null);
     setJobsLoading(true);
@@ -49,10 +51,11 @@ export function PlacementDashboard() {
     setCandidatesLoading(true);
     setCandidatesError(null);
 
-    const [statsRes, jobsRes, candidatesRes] = await Promise.allSettled([
+    const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
       api.analytics.getPlacementStats(),
       api.jobs.getAll({}, { throwOnError: true }),
       api.candidates.getRankings('all', { throwOnError: true }),
+      api.analytics.getRecentActivity(),
     ]);
 
     if (statsRes.status === 'fulfilled') {
@@ -80,15 +83,26 @@ export function PlacementDashboard() {
       setCandidates([]);
     }
     setCandidatesLoading(false);
+
+    if (activitiesRes.status === 'fulfilled' && Array.isArray(activitiesRes.value)) {
+      setRecentActivities(activitiesRes.value);
+    } else if (activitiesRes.status === 'rejected') {
+      console.warn("Could not load live placement activity:", activitiesRes.reason);
+    }
+  };
+
+  const handleRetry = () => {
+    loadDashboardData();
   };
 
   useEffect(() => {
     let isMounted = true;
-    async function loadDashboardData() {
-      const [statsRes, jobsRes, candidatesRes] = await Promise.allSettled([
+    async function init() {
+      const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
         api.analytics.getPlacementStats(),
         api.jobs.getAll({}, { throwOnError: true }),
         api.candidates.getRankings('all', { throwOnError: true }),
+        api.analytics.getRecentActivity(),
       ]);
 
       if (!isMounted) return;
@@ -118,9 +132,15 @@ export function PlacementDashboard() {
         setCandidates([]);
       }
       setCandidatesLoading(false);
+
+      if (activitiesRes.status === 'fulfilled' && Array.isArray(activitiesRes.value)) {
+        setRecentActivities(activitiesRes.value);
+      } else if (activitiesRes.status === 'rejected') {
+        console.warn("Could not load live placement activity:", activitiesRes.reason);
+      }
     }
 
-    loadDashboardData();
+    init();
     return () => {
       isMounted = false;
     };
@@ -137,17 +157,41 @@ export function PlacementDashboard() {
     .sort((a, b) => (b.matchScore ?? b.match_score ?? 0) - (a.matchScore ?? a.match_score ?? 0))
     .slice(0, 4);
 
+  const formatActivityTime = (timestamp, appliedDate) => {
+    if (timestamp) {
+      try {
+        const d = new Date(timestamp);
+        if (!isNaN(d.getTime())) {
+          return d.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          });
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return appliedDate || "Recent";
+  };
+
   const getStatusBadge = (status) => {
     switch (status) {
       case "Interview Scheduled":
+      case "INTERVIEW_SCHEDULED":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Selected":
+      case "SELECTED":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "Shortlisted":
+      case "SHORTLISTED":
         return "bg-[#FBB72E]/15 text-[#181818] border-[#FBB72E]/40";
-      case "Selected":
-        return "bg-emerald-100 text-emerald-800 border-emerald-300";
       case "Rejected":
+      case "REJECTED":
         return "bg-rose-50 text-rose-700 border-rose-200";
       case "Under Review":
+      case "UNDER_REVIEW":
+      case "APPLIED":
       default:
         return "bg-slate-100 text-[#64748B] border-[#E2E8F0]";
     }
@@ -561,18 +605,57 @@ export function PlacementDashboard() {
                     Real-time pipeline updates from student submissions and recruiter shortlist reviews.
                   </p>
                 </div>
+                {recentActivities && recentActivities.length > 0 ? (
+                  <div className="p-6 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm divide-y divide-[#E2E8F0]">
+                    {recentActivities.map((act) => (
+                      <div key={act.id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              act.avatar ||
+                              `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                act.name || "Candidate"
+                              )}&background=011940&color=fff`
+                            }
+                            alt={act.name}
+                            className="w-9 h-9 rounded-full object-cover ring-1 ring-[#E2E8F0] shrink-0"
+                          />
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#181818]">{act.name}</span>
+                              <span className="text-[10px] text-[#64748B]">• {act.department}</span>
+                            </div>
+                            <p className="text-xs text-[#64748B]">
+                              Applied for <strong className="text-[#011940]">{act.targetJob}</strong>
+                            </p>
+                          </div>
+                        </div>
 
-                <div className="p-8 rounded-3xl bg-white border border-[#E2E8F0] shadow-sm text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mx-auto">
-                    <Clock className="w-6 h-6" />
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadge(
+                              act.status
+                            )}`}
+                          >
+                            {act.status}
+                          </span>
+                          <span className="text-[10px] text-[#64748B] hidden sm:inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {formatActivityTime(act.timestamp, act.appliedDate)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-[#011940]">No Recent Activity Recorded</h3>
+                ) : (
+                  <div className="p-8 text-center rounded-3xl bg-white border border-[#E2E8F0] shadow-sm space-y-2">
+                    <Clock className="w-8 h-8 text-[#64748B]/40 mx-auto" />
+                    <p className="text-sm font-semibold text-[#181818]">No Recent Application Activity</p>
                     <p className="text-xs text-[#64748B] max-w-sm mx-auto">
-                      Real-time activity logs are currently unavailable or no application lifecycle events have been recorded yet.
+                      No candidate submissions or recruiter status updates have been recorded yet.
                     </p>
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
