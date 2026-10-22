@@ -19,6 +19,7 @@ import {
   AlertCircle,
   RefreshCw,
   Loader2,
+  Filter,
 } from "lucide-react";
 import Button from "../components/Button";
 import { api } from "../services/api";
@@ -38,12 +39,33 @@ export function PlacementDashboard() {
   const [candidatesLoading, setCandidatesLoading] = useState(true);
   const [candidatesError, setCandidatesError] = useState(null);
 
+  // Cohort & Department query filter states
+  const [cohortYear, setCohortYear] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("All");
+
   const officer = api.auth.getCurrentUser() || mockOfficerUser;
 
   // Local filter states for interactive exploration
   const [jobFilter, setJobFilter] = useState("All");
 
-  const loadDashboardData = async () => {
+  const loadStatsOnly = async (year = cohortYear, dept = departmentFilter) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.analytics.getPlacementStats({
+        graduation_year: year ? parseInt(year, 10) : undefined,
+        department: dept !== "All" ? dept : undefined,
+      });
+      setStats(data);
+    } catch (err) {
+      console.error("Failed to load placement statistics:", err);
+      setError(err?.message || "Failed to load placement statistics. Please check your network and privileges.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadDashboardData = async (filterYear = cohortYear, filterDept = departmentFilter) => {
     setLoading(true);
     setError(null);
     setJobsLoading(true);
@@ -52,7 +74,10 @@ export function PlacementDashboard() {
     setCandidatesError(null);
 
     const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
-      api.analytics.getPlacementStats(),
+      api.analytics.getPlacementStats({
+        graduation_year: filterYear ? parseInt(filterYear, 10) : undefined,
+        department: filterDept && filterDept !== "All" ? filterDept : undefined,
+      }),
       api.jobs.getAll({}, { throwOnError: true }),
       api.candidates.getRankings('all', { throwOnError: true }),
       api.analytics.getRecentActivity(),
@@ -95,9 +120,11 @@ export function PlacementDashboard() {
     loadDashboardData();
   };
 
+  // Initial load
   useEffect(() => {
     let isMounted = true;
-    async function init() {
+
+    async function initDashboard() {
       const [statsRes, jobsRes, candidatesRes, activitiesRes] = await Promise.allSettled([
         api.analytics.getPlacementStats(),
         api.jobs.getAll({}, { throwOnError: true }),
@@ -140,11 +167,29 @@ export function PlacementDashboard() {
       }
     }
 
-    init();
+    initDashboard();
+
     return () => {
       isMounted = false;
     };
   }, []);
+
+  // Re-fetch stats when cohort or department filter changes
+  const handleCohortChange = (year) => {
+    setCohortYear(year);
+    loadStatsOnly(year, departmentFilter);
+  };
+
+  const handleDepartmentChange = (dept) => {
+    setDepartmentFilter(dept);
+    loadStatsOnly(cohortYear, dept);
+  };
+
+  const handleResetFilters = () => {
+    setCohortYear("");
+    setDepartmentFilter("All");
+    loadStatsOnly("", "All");
+  };
 
   // Filter active jobs based on selected status filter
   const displayedJobs = (jobs || []).filter((job) => {
@@ -210,7 +255,13 @@ export function PlacementDashboard() {
               <Sparkles className="w-3.5 h-3.5" />
               <span>Campus Placement Operations & Analytics</span>
               <span className="text-white/40">•</span>
-              <span className="text-white">Batch of 2026</span>
+              <span className="text-white">{cohortYear ? `Batch of ${cohortYear}` : "All Batches"}</span>
+              {departmentFilter !== "All" && (
+                <>
+                  <span className="text-white/40">•</span>
+                  <span className="text-white">{departmentFilter}</span>
+                </>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight">
@@ -264,6 +315,61 @@ export function PlacementDashboard() {
               {stats ? `${stats.partnerCompanies} Recruiters` : "—"}
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* Cohort & Department Analytics Filter Toolbar */}
+      <div className="p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#011940]">
+          <Filter className="w-4 h-4 text-[#011940]" />
+          <span>Analytics Filter:</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          {/* Cohort Graduation Year Select */}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-[#64748B] font-medium hidden md:inline">Batch:</span>
+            <select
+              value={cohortYear}
+              onChange={(e) => handleCohortChange(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F5F7FB] text-xs font-semibold text-[#181818] focus:outline-none focus:ring-2 focus:ring-[#011940]/20"
+            >
+              <option value="">All Batches</option>
+              <option value="2024">Batch 2024</option>
+              <option value="2025">Batch 2025</option>
+              <option value="2026">Batch 2026</option>
+              <option value="2027">Batch 2027</option>
+              <option value="2028">Batch 2028</option>
+            </select>
+          </div>
+
+          {/* Department Select */}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-[#64748B] font-medium hidden md:inline">Department:</span>
+            <select
+              value={departmentFilter}
+              onChange={(e) => handleDepartmentChange(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F5F7FB] text-xs font-semibold text-[#181818] focus:outline-none focus:ring-2 focus:ring-[#011940]/20"
+            >
+              <option value="All">All Departments</option>
+              <option value="Computer Science">Computer Science</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Information Technology">Information Technology</option>
+              <option value="Mechanical Engineering">Mechanical Engineering</option>
+              <option value="Civil Engineering">Civil Engineering</option>
+            </select>
+          </div>
+
+          {/* Reset Filters button if any active */}
+          {(cohortYear || departmentFilter !== "All") && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2.5 py-1 rounded-lg hover:bg-rose-50 transition-colors"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       </div>
 

@@ -164,8 +164,8 @@ class PlacementStatsResponse(BaseModel):
     description="Retrieves the most recent application status changes and student applications for placement officers.",
 )
 def get_recent_activity(
-    db: Session = Depends(get_db),
     current_user: User = Depends(require_placement_officer),
+    db: Session = Depends(get_db),
 ) -> List[PlacementActivityItem]:
     """Queries the most recent application status updates and student submissions."""
     applications = (
@@ -174,7 +174,7 @@ def get_recent_activity(
             joinedload(Application.student).joinedload(User.student_profile),
             joinedload(Application.job_drive),
         )
-        .order_by(desc(Application.updated_at))
+        .order_by(desc(Application.updated_at), desc(Application.id))
         .limit(10)
         .all()
     )
@@ -224,8 +224,8 @@ def get_recent_activity(
 def get_placement_stats(
     graduation_year: Optional[int] = Query(None, description="Filter metrics by student graduation batch year"),
     department: Optional[str] = Query(None, description="Filter metrics by student academic department"),
-    db: Session = Depends(get_db),
     current_user: User = Depends(require_placement_officer),
+    db: Session = Depends(get_db),
 ) -> PlacementStatsResponse:
     """Calculates live placement statistics from verified database records.
 
