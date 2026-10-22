@@ -21,8 +21,16 @@ def is_smtp_configured() -> bool:
         return False
     host = settings.SMTP_HOST.strip().lower()
     # Reject common placeholder domains
-    if any(placeholder in host for placeholder in ("example.com", "your-smtp", "your-provider", "dummy")):
+    if any(placeholder in host for placeholder in ("example.com", "your-smtp", "your-provider", "dummy", "localhost")):
         return False
+    if settings.SMTP_USERNAME:
+        u = settings.SMTP_USERNAME.strip().lower()
+        if u in ("smtp_user", "your_username", "your-username"):
+            return False
+    if settings.SMTP_PASSWORD:
+        p = settings.SMTP_PASSWORD.strip().lower()
+        if p in ("smtp_password", "your_password", "your-password", "re_your_api_key", "your_api_key"):
+            return False
     return True
 
 

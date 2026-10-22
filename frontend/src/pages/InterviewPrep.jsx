@@ -211,17 +211,31 @@ export function InterviewPrep() {
     setValidationErrors((prev) => ({ ...prev, [question.id]: null }));
 
     setTimeout(() => {
-      const rubric = QUESTION_RUBRICS[question.id] || DEFAULT_RUBRIC;
+      const rubric = QUESTION_RUBRICS[question.id] || question.rubric || question.evaluation_rubric || DEFAULT_RUBRIC;
       const detectedConcepts = [];
       const missingConcepts = [];
       let totalConceptWeight = 0;
 
-      rubric.keyConcepts.forEach((concept) => {
-        if (concept.regex.test(answerText)) {
-          detectedConcepts.push(concept.name);
-          totalConceptWeight += concept.weight;
+      const conceptsList = Array.isArray(rubric.keyConcepts) ? rubric.keyConcepts : [];
+      conceptsList.forEach((concept) => {
+        const cName = typeof concept === "string" ? concept : (concept.name || "");
+        const cWeight = typeof concept === "object" && concept.weight ? concept.weight : 25;
+        let cRegex = concept.regex;
+        if (!cRegex && cName) {
+          const significantWords = cName.replace(/[()/]/g, " ").trim().split(/\s+/).filter((w) => w.length > 3);
+          const pattern = significantWords.length > 0 ? significantWords.join("|") : cName;
+          try {
+            cRegex = new RegExp(pattern, "i");
+          } catch {
+            cRegex = null;
+          }
+        }
+
+        if (cRegex && cRegex.test(answerText)) {
+          detectedConcepts.push(cName);
+          totalConceptWeight += cWeight;
         } else {
-          missingConcepts.push(concept.name);
+          missingConcepts.push(cName);
         }
       });
 
@@ -248,11 +262,11 @@ export function InterviewPrep() {
         verdict: verdictText,
         strengths: [
           ...detectedConcepts.map((c) => `Demonstrated coverage of ${c}`),
-          rubric.strengthsHint,
+          rubric.strengthsHint || "Addressed key concepts.",
         ].slice(0, 3),
         improvements: [
           ...missingConcepts.map((c) => `Consider elaborating on: ${c}`),
-          ...rubric.missingSuggestions,
+          ...(rubric.missingSuggestions || []),
         ].slice(0, 3),
         detectedConcepts,
         missingConcepts,
@@ -263,15 +277,18 @@ export function InterviewPrep() {
       setPracticedQuestions((prev) => ({ ...prev, [question.id]: true }));
       setEvaluatingQuestionId(null);
 
-      // Persist attempt to backend database
-      api.interviews
-        .recordAttempt({
-          questionId: question.id,
-          studentAnswer: answerText,
-          score: baseScore,
-          feedback: `${verdictText} Evaluated score: ${baseScore}/100.`,
-        })
-        .catch((err) => console.warn("Failed to persist attempt:", err));
+      // Persist attempt to backend database if valid UUID
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(question.id));
+      if (isUuid) {
+        api.interviews
+          .recordAttempt({
+            questionId: question.id,
+            studentAnswer: answerText,
+            score: baseScore,
+            feedback: `${verdictText} Evaluated score: ${baseScore}/100.`,
+          })
+          .catch((err) => console.warn("Failed to persist attempt:", err));
+      }
     }, 700);
   };
 
