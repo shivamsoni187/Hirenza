@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
+import re
 import secrets
-from typing import Optional, Tuple
+import time
+from typing import Dict, List, Optional, Tuple
 import uuid
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -25,6 +27,8 @@ from app.modules.auth.schemas import (
 from app.modules.users.models import PlacementOfficerProfile, StudentProfile, User
 
 logger = logging.getLogger("placera.auth")
+
+ADMISSION_NUMBER_REGEX = re.compile(r"^[0-9]{4}[A-Z]{4}[0-9]{3}$")
 
 
 def build_user_public(user: User) -> UserPublic:
@@ -80,6 +84,7 @@ def build_user_public(user: User) -> UserPublic:
         readinessScore=readiness_score,
         resumeUploaded=resume_uploaded,
         resumeFileName=resume_file_name,
+        admissionNumber=user.student_profile.admission_number if user.role == "student" and user.student_profile else None,
         title=title,
     )
 
@@ -131,6 +136,29 @@ class AuthService:
                 detail="An account with this email address already exists.",
             )
 
+        # Validate admission number for student accounts
+        normalized_adm = None
+        if canonical_role == "student":
+            if not payload.admission_number or not payload.admission_number.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="College admission number is mandatory for student registration (e.g. 2024BTCS073).",
+                )
+            normalized_adm = payload.admission_number.strip().upper()
+            if not ADMISSION_NUMBER_REGEX.match(normalized_adm):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Invalid college admission number format. Expected 4 digits year, 4 uppercase letters program, and 3 digits roll number (e.g. 2024BTCS073).",
+                )
+            existing_adm = db.execute(
+                select(StudentProfile).where(StudentProfile.admission_number == normalized_adm)
+            ).scalar_one_or_none()
+            if existing_adm:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This college admission number is already registered to an existing account.",
+                )
+
         # Hash password securely
         hashed_password = get_password_hash(payload.password)
 
@@ -151,6 +179,7 @@ class AuthService:
                 profile = StudentProfile(
                     user_id=user.id,
                     full_name=payload.name.strip(),
+                    admission_number=normalized_adm,
                     college=payload.college.strip() if payload.college else "Engineering College",
                     department=payload.department.strip() if payload.department else "Computer Science",
                     graduation_year=payload.graduationYear or 2026,
@@ -219,6 +248,8 @@ class AuthService:
         )
         return user, token
 
+    _forgot_password_history: Dict[str, List[float]] = {}
+
     @classmethod
     def forgot_password(cls, db: Session, payload: ForgotPasswordRequest) -> MessageResponse:
         """Processes a password reset request.
@@ -234,6 +265,19 @@ class AuthService:
             )
 
         canonical_email = payload.email.strip().lower()
+
+        # Rate limit: max 3 requests per 10 minutes per email
+        now_ts = time.time()
+        cls._forgot_password_history[canonical_email] = [
+            ts for ts in cls._forgot_password_history.get(canonical_email, []) if now_ts - ts < 600
+        ]
+        if len(cls._forgot_password_history[canonical_email]) >= 3:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many password reset requests. Please wait a few minutes before trying again.",
+            )
+        cls._forgot_password_history[canonical_email].append(now_ts)
+
         user = cls.get_user_by_email(db, canonical_email)
 
         if user and user.is_active:
@@ -448,6 +492,26 @@ class AuthService:
             db.refresh(user)
         else:
             # Provisions a new student. Non-students cannot register through public Google sign-in.
+            if not payload.admission_number or not payload.admission_number.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="College admission number is required for new student registration (e.g. 2024BTCS073).",
+                )
+            adm = payload.admission_number.strip().upper()
+            if not ADMISSION_NUMBER_REGEX.match(adm):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Invalid college admission number format. Expected 4 digits year, 4 uppercase letters program, and 3 digits roll number (e.g. 2024BTCS073).",
+                )
+            existing_adm = db.execute(
+                select(StudentProfile).where(StudentProfile.admission_number == adm)
+            ).scalar_one_or_none()
+            if existing_adm:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This college admission number is already registered to an existing account.",
+                )
+
             random_password_hash = get_password_hash(secrets.token_urlsafe(32))
             try:
                 user = User(
@@ -465,6 +529,7 @@ class AuthService:
                 profile = StudentProfile(
                     user_id=user.id,
                     full_name=name.strip(),
+                    admission_number=adm,
                     avatar_url=picture,
                     college="Engineering College",
                     department="Computer Science",

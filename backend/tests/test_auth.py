@@ -63,15 +63,22 @@ def db_session():
         session.close()
 
 
+def make_valid_admission_number() -> str:
+    import random
+    return f"2024BTCS{random.randint(100, 999)}"
+
+
 def test_register_student_success(client: TestClient, db_session):
     """Verify successful student registration provisions User and StudentProfile atomically."""
     session, created_user_ids = db_session
     unique_email = f"student_{uuid.uuid4().hex[:8]}@placera.edu"
+    adm_no = make_valid_admission_number()
     payload = {
         "name": "Ananya Roy",
         "email": unique_email,
         "password": "StrongPassword123!",
         "role": "student",
+        "admission_number": adm_no,
         "college": "National Institute of Technology",
         "department": "Computer Science & Engineering",
         "graduationYear": 2026,
@@ -186,6 +193,7 @@ def test_register_duplicate_email_rejected_with_409(client: TestClient, db_sessi
         "email": email,
         "password": "Password123!",
         "role": "student",
+        "admission_number": make_valid_admission_number(),
     }
 
     res1 = client.post("/api/v1/auth/register", json=payload)
@@ -198,6 +206,7 @@ def test_register_duplicate_email_rejected_with_409(client: TestClient, db_sessi
         "email": email.upper(),  # Test case-insensitive collision
         "password": "AnotherPassword456!",
         "role": "student",
+        "admission_number": make_valid_admission_number(),
     }
     res2 = client.post("/api/v1/auth/register", json=duplicate_payload)
     assert res2.status_code == status.HTTP_409_CONFLICT
@@ -236,7 +245,7 @@ def test_login_success(client: TestClient, db_session):
 
     reg_res = client.post(
         "/api/v1/auth/register",
-        json={"name": "Login Tester", "email": email, "password": password, "role": "student"},
+        json={"name": "Login Tester", "email": email, "password": password, "role": "student", "admission_number": make_valid_admission_number()},
     )
     assert reg_res.status_code == status.HTTP_201_CREATED
     created_user_ids.append(uuid.UUID(reg_res.json()["user"]["id"]))
@@ -262,7 +271,7 @@ def test_login_invalid_password_returns_401(client: TestClient, db_session):
 
     reg_res = client.post(
         "/api/v1/auth/register",
-        json={"name": "User", "email": email, "password": password, "role": "student"},
+        json={"name": "User", "email": email, "password": password, "role": "student", "admission_number": make_valid_admission_number()},
     )
     assert reg_res.status_code == status.HTTP_201_CREATED
     created_user_ids.append(uuid.UUID(reg_res.json()["user"]["id"]))
@@ -293,7 +302,7 @@ def test_login_inactive_user_rejected(client: TestClient, db_session):
 
     reg_res = client.post(
         "/api/v1/auth/register",
-        json={"name": "Inactive User", "email": email, "password": password, "role": "student"},
+        json={"name": "Inactive User", "email": email, "password": password, "role": "student", "admission_number": make_valid_admission_number()},
     )
     assert reg_res.status_code == status.HTTP_201_CREATED
     user_id = uuid.UUID(reg_res.json()["user"]["id"])
@@ -320,7 +329,7 @@ def test_get_me_success(client: TestClient, db_session):
 
     reg_res = client.post(
         "/api/v1/auth/register",
-        json={"name": "Profile Owner", "email": email, "password": password, "role": "student"},
+        json={"name": "Profile Owner", "email": email, "password": password, "role": "student", "admission_number": make_valid_admission_number()},
     )
     assert reg_res.status_code == status.HTTP_201_CREATED
     token = reg_res.json()["access_token"]
@@ -386,7 +395,7 @@ def test_rbac_dependencies_enforce_role_isolation(client: TestClient, db_session
     student_email = f"rbac_student_{uuid.uuid4().hex[:8]}@placera.edu"
     s_res = client.post(
         "/api/v1/auth/register",
-        json={"name": "Student A", "email": student_email, "password": "Password123!", "role": "student"},
+        json={"name": "Student A", "email": student_email, "password": "Password123!", "role": "student", "admission_number": make_valid_admission_number()},
     )
     assert s_res.status_code == status.HTTP_201_CREATED
     student_token = s_res.json()["access_token"]

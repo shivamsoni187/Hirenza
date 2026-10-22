@@ -16,8 +16,15 @@ logger = logging.getLogger("placera.email")
 
 
 def is_smtp_configured() -> bool:
-    """Checks whether valid SMTP server configuration is present in settings."""
-    return bool(settings.SMTP_HOST and settings.SMTP_HOST.strip())
+    """Checks whether a valid, non-placeholder SMTP server configuration is present in settings."""
+    if not settings.SMTP_HOST or not settings.SMTP_HOST.strip():
+        return False
+    host = settings.SMTP_HOST.strip().lower()
+    # Reject common placeholder domains
+    if any(placeholder in host for placeholder in ("example.com", "your-smtp", "your-provider", "dummy")):
+        return False
+    return True
+
 
 
 def send_password_reset_email(to_email: str, reset_link: str) -> Tuple[bool, str]:

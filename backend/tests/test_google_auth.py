@@ -112,7 +112,7 @@ def test_google_auth_new_user_provisions_student_only(client, db_session):
          patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_payload):
         response = client.post(
             "/api/v1/auth/google",
-            json={"id_token": "valid_mock_token_for_new_user"},
+            json={"id_token": "valid_mock_token_for_new_user", "admission_number": "2024BTCS999"},
         )
         assert response.status_code == 200
         data = response.json()
@@ -130,7 +130,29 @@ def test_google_auth_new_user_provisions_student_only(client, db_session):
         assert user.is_verified is True
         assert user.student_profile is not None
         assert user.student_profile.full_name == "Priya Sharma"
+        assert user.student_profile.admission_number == "2024BTCS999"
         assert user.student_profile.avatar_url == "https://lh3.googleusercontent.com/avatar.jpg"
+
+
+def test_google_auth_new_user_missing_admission_number_rejected(client, db_session):
+    """New visitor registering via Google without admission number is rejected with 422."""
+    unique_sub = f"google-sub-{uuid.uuid4().hex[:10]}"
+    email = f"student.noadm.{uuid.uuid4().hex[:8]}@example.com"
+    mock_payload = {
+        "sub": unique_sub,
+        "email": email,
+        "email_verified": True,
+        "name": "No Adm Student",
+    }
+
+    with patch("app.core.config.settings.GOOGLE_CLIENT_ID", "mock-google-client-id"), \
+         patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_payload):
+        response = client.post(
+            "/api/v1/auth/google",
+            json={"id_token": "valid_token_but_no_adm"},
+        )
+        assert response.status_code == 422
+        assert "admission number" in response.json()["detail"].lower()
 
 
 def test_google_auth_existing_user_linking_success(client, db_session):

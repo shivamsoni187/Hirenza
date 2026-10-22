@@ -133,6 +133,7 @@ export const api = {
         email: (formData.email || '').trim(),
         password: formData.password || '',
         role: normalizedRole,
+        admission_number: (formData.admission_number || formData.admissionNumber || '').trim().toUpperCase() || undefined,
         college: formData.college || 'Engineering College',
         department: formData.department || 'Computer Science & Engineering',
         graduationYear: formData.graduationYear ? parseInt(formData.graduationYear, 10) : 2026,
@@ -209,13 +210,17 @@ export const api = {
       }
     },
 
-    async googleLogin(idToken) {
+    async googleLogin(idToken, admissionNumber = null) {
+      const body = { id_token: idToken };
+      if (admissionNumber && typeof admissionNumber === 'string') {
+        body.admission_number = admissionNumber.trim().toUpperCase();
+      }
       const res = await fetch(`${API_BASE_URL}/auth/google`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ id_token: idToken }),
+        body: JSON.stringify(body),
       });
 
       if (!res.ok) {
@@ -778,7 +783,7 @@ export const api = {
   analytics: {
     async getPlacementStats(paramsOrOptions = {}, maybeOptions = {}) {
       let params = {};
-      let options = {};
+      let options;
       if (paramsOrOptions && (paramsOrOptions.useFallback !== undefined || paramsOrOptions.throwOnError !== undefined || paramsOrOptions.headers !== undefined)) {
         options = paramsOrOptions;
       } else {
