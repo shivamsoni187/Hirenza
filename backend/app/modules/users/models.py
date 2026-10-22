@@ -209,6 +209,12 @@ class StudentProfile(Base):
         nullable=False,
         index=True,
     )
+    admission_number: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        unique=True,
+        nullable=True,
+        index=True,
+    )
     cgpa: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(4, 2),
         nullable=True,

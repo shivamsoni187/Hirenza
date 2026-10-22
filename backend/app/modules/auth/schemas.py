@@ -21,6 +21,7 @@ class UserPublic(BaseModel):
     is_verified: bool = False
 
     # Student-specific fields
+    admissionNumber: Optional[str] = None
     college: Optional[str] = None
     department: Optional[str] = None
     graduationYear: Optional[int] = None
@@ -65,6 +66,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
     role: UserRole = "student"
+    admission_number: Optional[str] = None
     college: Optional[str] = "Engineering College"
     department: Optional[str] = "Computer Science"
     graduationYear: Optional[int] = 2026
@@ -77,6 +79,15 @@ class RegisterRequest(BaseModel):
             v = value.strip().lower()
             if v in ("placement", "placement_officer", "officer"):
                 return "placement_officer"
+        return value
+
+    @field_validator("admission_number", mode="before")
+    @classmethod
+    def normalize_admission_number(cls, value: Optional[str]) -> Optional[str]:
+        """Trims and converts admission number to uppercase."""
+        if isinstance(value, str):
+            cleaned = value.strip().upper()
+            return cleaned if cleaned else None
         return value
 
 
@@ -95,6 +106,16 @@ class ResetPasswordRequest(BaseModel):
 
 class GoogleAuthRequest(BaseModel):
     id_token: str = Field(..., min_length=10)
+    admission_number: Optional[str] = None
+
+    @field_validator("admission_number", mode="before")
+    @classmethod
+    def normalize_admission_number(cls, value: Optional[str]) -> Optional[str]:
+        """Trims and converts admission number to uppercase."""
+        if isinstance(value, str):
+            cleaned = value.strip().upper()
+            return cleaned if cleaned else None
+        return value
 
 
 class MessageResponse(BaseModel):

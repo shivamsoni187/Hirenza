@@ -1,19 +1,29 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, Info, X } from "lucide-react";
+import { AlertCircle, Info, X, Hash, ArrowRight } from "lucide-react";
 import { api, isPlacementRole } from "../services/api";
 
-export function GoogleAuthButton({ label = "Continue with Google", disabled = false }) {
+export function GoogleAuthButton({
+  label = "Continue with Google",
+  disabled = false,
+  admissionNumber = "",
+}) {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [isGsiRendered, setIsGsiRendered] = useState(false);
   const [error, setError] = useState("");
   const [showConfigNotice, setShowConfigNotice] = useState(false);
+  const [showAdmissionPrompt, setShowAdmissionPrompt] = useState(false);
+  const [pendingCredential, setPendingCredential] = useState(null);
+  const [enteredAdmNumber, setEnteredAdmNumber] = useState(admissionNumber || "");
+  const [admError, setAdmError] = useState("");
+  const [isSubmittingAdm, setIsSubmittingAdm] = useState(false);
   const buttonContainerRef = useRef(null);
 
   const googleClientId =
     (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_GOOGLE_CLIENT_ID) ||
     "";
+
 
   const handleGoogleCallback = useCallback(
     async (response) => {
@@ -25,23 +35,34 @@ export function GoogleAuthButton({ label = "Continue with Google", disabled = fa
       setIsLoading(true);
       setError("");
 
+      const admToSubmit = (enteredAdmNumber || admissionNumber || "").trim().toUpperCase();
+
       try {
-        const { user } = await api.auth.googleLogin(response.credential);
+        const { user } = await api.auth.googleLogin(
+          response.credential,
+          admToSubmit || undefined
+        );
         const destination = isPlacementRole(user.role)
           ? "/placement/dashboard"
           : "/student/dashboard";
         navigate(destination, { replace: true });
       } catch (err) {
         const msg = err?.message || "Google authentication failed. Please try again.";
-        setError(msg);
-        if (msg.includes("not configured")) {
-          setShowConfigNotice(true);
+        // Check if new student registration requires admission number
+        if (msg.toLowerCase().includes("admission number")) {
+          setPendingCredential(response.credential);
+          setShowAdmissionPrompt(true);
+        } else {
+          setError(msg);
+          if (msg.includes("not configured")) {
+            setShowConfigNotice(true);
+          }
         }
       } finally {
         setIsLoading(false);
       }
     },
-    [navigate]
+    [navigate, enteredAdmNumber, admissionNumber]
   );
 
   useEffect(() => {
@@ -122,6 +143,43 @@ export function GoogleAuthButton({ label = "Continue with Google", disabled = fa
     }
   };
 
+  const handleCompleteAdmissionRegistration = async (e) => {
+    e.preventDefault();
+    setAdmError("");
+
+    const cleaned = (enteredAdmNumber || admissionNumber || "").trim().toUpperCase();
+    if (!cleaned) {
+      setAdmError("Please enter your college admission number.");
+      return;
+    }
+
+    const admRegex = /^[0-9]{4}[A-Z]{4}[0-9]{3}$/;
+    if (!admRegex.test(cleaned)) {
+      setAdmError("Expected format: 4 digits year, 4 uppercase letters, 3 digits roll (e.g. 2024BTCS073).");
+      return;
+    }
+
+    if (!pendingCredential) {
+      setAdmError("Google authentication session expired. Please sign in again.");
+      return;
+    }
+
+    setIsSubmittingAdm(true);
+    try {
+      const { user } = await api.auth.googleLogin(pendingCredential, cleaned);
+      setShowAdmissionPrompt(false);
+      setPendingCredential(null);
+      const destination = isPlacementRole(user.role)
+        ? "/placement/dashboard"
+        : "/student/dashboard";
+      navigate(destination, { replace: true });
+    } catch (err) {
+      setAdmError(err?.message || "Failed to complete registration with this admission number.");
+    } finally {
+      setIsSubmittingAdm(false);
+    }
+  };
+
   return (
     <>
       <div className="w-full">
@@ -189,6 +247,95 @@ export function GoogleAuthButton({ label = "Continue with Google", disabled = fa
           </button>
         )}
       </div>
+
+      {/* Mandatory Admission Number Prompt for New Student Google Sign-Up */}
+      {showAdmissionPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#011940]/60 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 text-[#181818] relative">
+            <div className="flex items-start justify-between pb-2 border-b border-[#E2E8F0]">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FBB72E]/20 text-[#011940] flex items-center justify-center shrink-0">
+                  <Hash className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#011940]">
+                    Complete Student Registration
+                  </h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    College Admission Number Required
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdmissionPrompt(false);
+                  setPendingCredential(null);
+                }}
+                className="text-[#64748B] hover:text-[#181818] p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#475569] leading-relaxed">
+              Your Google identity has been verified. To complete your student profile on Placera, enter your official college admission number.
+            </p>
+
+            {admError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-600">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{admError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCompleteAdmissionRegistration} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#181818] mb-1.5">
+                  Admission Number <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Hash className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    required
+                    maxLength={11}
+                    value={enteredAdmNumber}
+                    onChange={(e) => {
+                      setEnteredAdmNumber(e.target.value.toUpperCase());
+                      setAdmError("");
+                    }}
+                    placeholder="e.g. 2024BTCS073"
+                    className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-xl pl-10 pr-4 py-2.5 text-sm uppercase text-[#181818] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#011940] focus:border-[#011940]"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Format: 4 digits year, 4 uppercase letters, 3 digits roll (e.g. 2024BTCS073)
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmittingAdm}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#011940] text-white text-xs font-semibold hover:bg-[#072658] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isSubmittingAdm ? (
+                  <div className="w-4 h-4 border-2 border-slate-300 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <span>Finish Account Setup</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Google Setup Configuration Modal */}
       {showConfigNotice && (
