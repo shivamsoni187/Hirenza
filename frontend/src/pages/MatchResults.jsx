@@ -140,6 +140,14 @@ export function MatchResults() {
 
   // SECTION E: Matched Skills with Resume/Project Evidence & Relevance
   const matchedSkills = useMemo(() => {
+    if (report?.matchingKeywords && report.matchingKeywords.length > 0) {
+      return report.matchingKeywords.map((skillName) => ({
+        name: skillName,
+        status: "Matched",
+        evidence: "Verified via student uploaded resume",
+        relevance: "Direct Requirement for Target Role",
+      }));
+    }
     return [
       {
         name: "React 18+",
@@ -196,10 +204,20 @@ export function MatchResults() {
         relevance: "Core Problem Solving",
       },
     ];
-  }, []);
+  }, [report]);
 
   // SECTION F: Missing Skills & Growth Areas with Priorities & Actions
   const growthSkills = useMemo(() => {
+    if (report?.missingKeywords && report.missingKeywords.length > 0) {
+      return report.missingKeywords.map((skillName, idx) => ({
+        name: skillName,
+        type: "Required Missing Skill",
+        priority: idx === 0 ? "High" : idx === 1 ? "Medium" : "Low",
+        importance: `Required competency for target role: focus on fundamentals and hands-on exercises in ${skillName}.`,
+        action: `Practice questions and explore learning roadmap module for ${skillName}.`,
+        roadmapTarget: "/student/roadmap",
+      }));
+    }
     return [
       {
         name: "Kubernetes (K8s)",
@@ -226,7 +244,7 @@ export function MatchResults() {
         roadmapTarget: "/student/roadmap",
       },
     ];
-  }, []);
+  }, [report]);
 
   // SECTION G: Credentials & Certifications (Structured Verification Table)
   const credentialsData = useMemo(() => {

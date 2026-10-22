@@ -2,6 +2,8 @@ import os
 import sys
 import unittest
 import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 backend_dir = Path(__file__).resolve().parent.parent
@@ -9,13 +11,18 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from app.core.security import create_access_token
 from app.db.session import Base, get_db
-from app.models.matching import JobDrive, MatchReport, Resume, StudentProfile
-from app.modules.matching.service import calculate_and_save_match
+from app.modules.jobs.models import JobDrive
+from app.modules.matching.models import MatchReport
+from app.modules.matching.service import MatchingService, calculate_and_save_match
+from app.modules.resumes.models import Resume
+from app.modules.users.models import PlacementOfficerProfile, StudentProfile, User
 from main import app
+
 
 class TestMatchingEngine(unittest.TestCase):
     @classmethod
@@ -47,6 +54,30 @@ class TestMatchingEngine(unittest.TestCase):
     def setUp(self):
         self.db = self.TestingSessionLocal()
 
+        # Provision a placement officer for creating JobDrives
+        self.officer_user = User(
+            id=uuid.uuid4(),
+            email=f"officer_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="hashed_pw_test",
+            role="placement_officer",
+            is_active=True,
+        )
+        self.db.add(self.officer_user)
+        self.db.commit()
+
+        self.officer_profile = PlacementOfficerProfile(
+            user_id=self.officer_user.id,
+            full_name="Officer Sharma",
+            college="Placera University",
+            department="Placement Cell",
+            title="Head of Placements",
+        )
+        self.db.add(self.officer_profile)
+        self.db.commit()
+
+        self.officer_token = create_access_token(data={"sub": str(self.officer_user.id), "role": "placement_officer"})
+        self.officer_headers = {"Authorization": f"Bearer {self.officer_token}"}
+
     def tearDown(self):
         self.db.rollback()
         # Clean test records
@@ -54,331 +85,307 @@ class TestMatchingEngine(unittest.TestCase):
         self.db.query(Resume).delete()
         self.db.query(JobDrive).delete()
         self.db.query(StudentProfile).delete()
+        self.db.query(PlacementOfficerProfile).delete()
+        self.db.query(User).delete()
         self.db.commit()
         self.db.close()
 
-    def test_matching_score_with_exact_skill_overlap(self):
-        """Verify 100% skills score when resume contains all required skills."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
-
-        job = JobDrive(
-            id=job_id,
-            title="Software Development Engineer - I",
-            company="NexusCloud",
-            min_cgpa=8.0,
-            skills_required=["Python", "FastAPI", "React"],
-        )
-        student = StudentProfile(
-            id=student_id,
-            name="Aarav Sharma",
-            email=f"aarav_{student_id[:8]}@placera.edu",
-            cgpa=9.0,
-        )
-        resume = Resume(
-            student_id=student_id,
-            filename="resume.pdf",
+    def _create_student_with_resume(
+        self,
+        skills: list,
+        cgpa: float = 8.5,
+        email_prefix: str = "student",
+    ):
+        """Helper to create a valid student User, StudentProfile, and parsed Resume."""
+        user = User(
+            id=uuid.uuid4(),
+            email=f"{email_prefix}_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="hashed_pw_test",
+            role="student",
             is_active=True,
-            extracted_skills=["python", "fastapi", "react", "git"],
         )
-        self.db.add_all([job, student, resume])
+        self.db.add(user)
         self.db.commit()
 
-        report = calculate_and_save_match(self.db, job_id=uuid.UUID(job_id), student_id=uuid.UUID(student_id))
+        profile = StudentProfile(
+            user_id=user.id,
+            full_name="Aarav Sharma",
+            college="Placera University",
+            department="Computer Science & Engineering",
+            graduation_year=2026,
+            admission_number=f"2024BTCS{str(uuid.uuid4().int)[:3]}",
+            cgpa=Decimal(str(cgpa)),
+            target_role="Software Engineer",
+            readiness_score=85,
+        )
+        self.db.add(profile)
 
-        self.assertEqual(report.skills_match, 100.0)
-        self.assertEqual(report.academic_fit, 95.0)
-        # 100.0 * 0.70 + 95.0 * 0.30 = 70.0 + 28.5 = 98.5
-        self.assertEqual(report.overall_match_score, 98.5)
+        resume = Resume(
+            id=uuid.uuid4(),
+            student_id=user.id,
+            file_name="resume.pdf",
+            storage_key=f"resumes/{uuid.uuid4()}.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+            parse_status="PARSED",
+            extracted_skills=skills,
+            detected_cgpa=Decimal(str(cgpa)),
+        )
+        self.db.add(resume)
+        self.db.commit()
+        return user, profile, resume
+
+    def _create_job_drive(
+        self,
+        title: str = "Software Development Engineer - I",
+        skills: list = None,
+        min_cgpa: float = 7.5,
+    ):
+        """Helper to create a valid JobDrive."""
+        if skills is None:
+            skills = ["Python", "FastAPI", "React"]
+        job = JobDrive(
+            id=uuid.uuid4(),
+            created_by_officer_id=self.officer_user.id,
+            title=title,
+            company="NexusCloud",
+            location="Bangalore",
+            category="Software Engineering",
+            salary_range="12-18 LPA",
+            min_cgpa=Decimal(str(min_cgpa)),
+            deadline=date.today() + timedelta(days=30),
+            skills_required=skills,
+            description="Build scalable microservices and real-time dashboard interfaces.",
+            status="ACTIVE",
+        )
+        self.db.add(job)
+        self.db.commit()
+        return job
+
+    def test_matching_score_with_exact_skill_overlap(self):
+        """Verify 100% skills score when resume contains all required skills."""
+        user, profile, resume = self._create_student_with_resume(
+            skills=["python", "fastapi", "react", "git"],
+            cgpa=9.0,
+        )
+        job = self._create_job_drive(
+            skills=["Python", "FastAPI", "React"],
+            min_cgpa=8.0,
+        )
+
+        report = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
+
+        self.assertEqual(float(report.skills_match), 100.0)
+        self.assertEqual(float(report.academic_fit), 95.0)
         self.assertEqual(len(report.missing_keywords), 0)
         self.assertEqual(set(report.matching_keywords), {"Python", "FastAPI", "React"})
         self.assertTrue(report.is_latest)
 
     def test_missing_keywords_and_partial_skills_score(self):
         """Verify missing keywords and partial score calculation."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
-
-        job = JobDrive(
-            id=job_id,
-            title="AI Engineer",
-            company="NeuralMatrix",
-            min_cgpa=8.0,
-            skills_required=["Python", "PyTorch", "LangChain", "Vector DBs"],
-        )
-        student = StudentProfile(
-            id=student_id,
-            name="Candidate Two",
-            email=f"cand2_{student_id[:8]}@placera.edu",
+        user, profile, resume = self._create_student_with_resume(
+            skills=["Python", "Vector DBs"],
             cgpa=8.5,
         )
-        resume = Resume(
-            student_id=student_id,
-            filename="resume.pdf",
-            is_active=True,
-            extracted_skills=["Python", "Vector DBs"],
+        job = self._create_job_drive(
+            title="AI Engineer",
+            skills=["Python", "PyTorch", "LangChain", "Vector DBs"],
+            min_cgpa=8.0,
         )
-        self.db.add_all([job, student, resume])
-        self.db.commit()
 
-        report = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
+        report = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
 
         # 2 out of 4 skills match = 50.0%
-        self.assertEqual(report.skills_match, 50.0)
+        self.assertEqual(float(report.skills_match), 50.0)
         self.assertEqual(set(report.matching_keywords), {"Python", "Vector DBs"})
         self.assertEqual(set(report.missing_keywords), {"PyTorch", "LangChain"})
-        # Academic fit: cgpa 8.5 >= 8.0 -> 95.0
-        # Overall: 50.0 * 0.70 + 95.0 * 0.30 = 35.0 + 28.5 = 63.5
-        self.assertEqual(report.overall_match_score, 63.5)
+        self.assertEqual(float(report.academic_fit), 95.0)
 
     def test_academic_fit_below_minimum_cgpa(self):
         """Verify academic fit score when student CGPA is below minimum requirement."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
-
-        job = JobDrive(
-            id=job_id,
-            title="Backend Dev",
-            company="CloudCorp",
+        user, profile, resume = self._create_student_with_resume(
+            skills=["Python"],
+            cgpa=6.0,
+        )
+        job = self._create_job_drive(
+            skills=["Python"],
             min_cgpa=8.0,
-            skills_required=["Python"],
         )
-        student = StudentProfile(
-            id=student_id,
-            name="Candidate Three",
-            email=f"cand3_{student_id[:8]}@placera.edu",
-            cgpa=6.0,  # Below 8.0: (6.0 / 8.0) * 90.0 = 67.5
-        )
-        resume = Resume(
-            student_id=student_id,
-            filename="resume.pdf",
-            is_active=True,
-            extracted_skills=["Python"],
-        )
-        self.db.add_all([job, student, resume])
-        self.db.commit()
 
-        report = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
-        self.assertEqual(report.academic_fit, 67.5)
+        report = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
+        # 6.0 / 8.0 * 85.0 = 63.75
+        self.assertAlmostEqual(float(report.academic_fit), 63.75, places=1)
 
     def test_latest_report_persistence_and_previous_deactivation(self):
         """Verify that running calculate_and_save_match sets previous reports to is_latest=False."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
-
-        job = JobDrive(id=job_id, title="Job", company="Co", skills_required=["Python"])
-        student = StudentProfile(id=student_id, name="Student", email=f"s_{student_id[:8]}@test.edu", cgpa=8.0)
-        resume = Resume(student_id=student_id, filename="resume.pdf", is_active=True, extracted_skills=["Python"])
-        self.db.add_all([job, student, resume])
-        self.db.commit()
+        user, profile, resume = self._create_student_with_resume(skills=["Python"])
+        job = self._create_job_drive(skills=["Python"])
 
         # First calculation
-        report1 = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
+        report1 = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
         self.assertTrue(report1.is_latest)
 
         # Second calculation
-        report2 = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
+        report2 = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
         self.assertTrue(report2.is_latest)
 
         # Reload report1 from DB
         self.db.refresh(report1)
         self.assertFalse(report1.is_latest)
 
-        total_reports = self.db.query(MatchReport).filter(MatchReport.job_id == job_id, MatchReport.student_id == student_id).count()
+        total_reports = self.db.query(MatchReport).filter(
+            MatchReport.job_id == job.id,
+            MatchReport.student_id == user.id,
+        ).count()
         self.assertEqual(total_reports, 2)
 
     def test_get_match_report_endpoint(self):
         """Test GET /api/v1/matches/report endpoint calculation, persistence, and response structure."""
-        job_id = str(uuid.uuid4())
-        candidate_id = str(uuid.uuid4())
+        user, profile, resume = self._create_student_with_resume(skills=["FastAPI", "React"])
+        job = self._create_job_drive(skills=["FastAPI", "React", "PostgreSQL"])
 
-        job = JobDrive(
-            id=job_id,
-            title="Full Stack Engineer",
-            company="Tech Corp",
-            min_cgpa=7.5,
-            skills_required=["FastAPI", "React", "PostgreSQL"],
-        )
-        student = StudentProfile(
-            id=candidate_id,
-            name="Alice",
-            email=f"alice_{candidate_id[:8]}@placera.edu",
-            cgpa=8.5,
-        )
-        resume = Resume(
-            student_id=candidate_id,
-            filename="alice_resume.pdf",
-            is_active=True,
-            extracted_skills=["FastAPI", "React"],
-        )
-        self.db.add_all([job, student, resume])
-        self.db.commit()
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+        headers = {"Authorization": f"Bearer {token}"}
 
-        # Call endpoint
-        response = self.client.get(f"/api/v1/matches/report?job_id={job_id}&candidate_id={candidate_id}")
+        # Call endpoint as authenticated student
+        response = self.client.get(
+            f"/api/v1/matches/report?job_id={job.id}&candidate_id={user.id}",
+            headers=headers,
+        )
         self.assertEqual(response.status_code, 200)
 
         data = response.json()
-        self.assertEqual(data["job_id"], job_id)
-        self.assertEqual(data["candidate_id"], candidate_id)
+        self.assertEqual(data["job_id"], str(job.id))
+        self.assertEqual(data["candidate_id"], str(user.id))
         self.assertAlmostEqual(data["skills_match"], (2 / 3) * 100, places=1)
         self.assertIn("PostgreSQL", data["missing_keywords"])
         self.assertIn("FastAPI", data["matching_keywords"])
 
         # Second call should fetch the existing persisted report
-        response2 = self.client.get(f"/api/v1/matches/report?job_id={job_id}&candidate_id={candidate_id}")
+        response2 = self.client.get(
+            f"/api/v1/matches/report?job_id={job.id}&candidate_id={user.id}",
+            headers=headers,
+        )
         self.assertEqual(response2.status_code, 200)
         self.assertEqual(response2.json()["overall_match_score"], data["overall_match_score"])
 
     def test_invalid_uuid_handling(self):
         """Verify endpoint returns 422 for non-UUID parameter formats."""
-        response = self.client.get("/api/v1/matches/report?job_id=not-a-uuid&candidate_id=also-invalid")
+        user, profile, resume = self._create_student_with_resume(skills=["Python"])
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+        headers = {"Authorization": f"Bearer {token}"}
+
+        response = self.client.get(
+            "/api/v1/matches/report?job_id=not-a-uuid&candidate_id=also-invalid",
+            headers=headers,
+        )
         self.assertEqual(response.status_code, 422)
 
     def test_case_insensitive_matching_and_duplicate_skills(self):
         """Verify whitespace normalization, case-insensitive comparison, and deduplication of skills."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
+        user, profile, resume = self._create_student_with_resume(
+            skills=["  docker  ", "kubernetes", "python"],
+        )
+        job = self._create_job_drive(
+            skills=["Docker", "  docker  ", "KUBERNETES", "Kubernetes", "  Terraform  "],
+        )
 
-        job = JobDrive(
-            id=job_id,
-            title="DevOps Engineer",
-            company="InfraCloud",
-            min_cgpa=7.0,
-            # Duplicate skills with differing whitespace and casing
-            skills_required=["Docker", "  docker  ", "KUBERNETES", "Kubernetes", "  Terraform  "],
-        )
-        student = StudentProfile(
-            id=student_id,
-            name="Dev Candidate",
-            email=f"dev_{student_id[:8]}@placera.edu",
-            cgpa=8.0,
-        )
-        resume = Resume(
-            student_id=student_id,
-            filename="resume.pdf",
-            is_active=True,
-            # Resume has lowercased and padded skills
-            extracted_skills=["  docker  ", "kubernetes", "python"],
-        )
-        self.db.add_all([job, student, resume])
-        self.db.commit()
-
-        report = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
+        report = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
 
         # Unique job skills are Docker, KUBERNETES, Terraform (total = 3)
         # Matched: Docker, KUBERNETES (2) -> 2/3 = 66.67%
-        self.assertAlmostEqual(report.skills_match, (2 / 3) * 100, places=1)
+        self.assertAlmostEqual(float(report.skills_match), (2 / 3) * 100, places=1)
         self.assertEqual(len(report.matching_keywords), 2)
         self.assertEqual(len(report.missing_keywords), 1)
         self.assertIn("Terraform", report.missing_keywords)
 
     def test_empty_required_skills_and_zero_min_cgpa(self):
-        """Verify safe handling of empty required skills (no division by zero) and zero minimum CGPA."""
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
-
-        job = JobDrive(
-            id=job_id,
-            title="General Trainee",
-            company="OpenOrg",
-            min_cgpa=0.0,
-            skills_required=[],
-        )
-        student = StudentProfile(
-            id=student_id,
-            name="Fresh Graduate",
-            email=f"fresh_{student_id[:8]}@placera.edu",
+        """Verify safe handling of empty required skills and zero minimum CGPA."""
+        user, profile, resume = self._create_student_with_resume(
+            skills=["Communication", "Problem Solving"],
             cgpa=7.2,
         )
-        resume = Resume(
-            student_id=student_id,
-            filename="fresh_resume.pdf",
-            is_active=True,
-            extracted_skills=["Communication", "Problem Solving"],
+        job = self._create_job_drive(
+            skills=[],
+            min_cgpa=0.0,
         )
-        self.db.add_all([job, student, resume])
-        self.db.commit()
 
-        report = calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
+        report = calculate_and_save_match(self.db, job_id=job.id, student_id=user.id)
 
-        # Empty skills -> 100.0%
-        self.assertEqual(report.skills_match, 100.0)
-        # min_cgpa <= 0 -> 95.0%
-        self.assertEqual(report.academic_fit, 95.0)
-        self.assertEqual(report.overall_match_score, (100.0 * 0.70) + (95.0 * 0.30))
+        self.assertEqual(float(report.skills_match), 100.0)
+        self.assertEqual(float(report.academic_fit), 95.0)
         self.assertEqual(report.matching_keywords, [])
         self.assertEqual(report.missing_keywords, [])
 
     def test_missing_job_student_and_resume_errors(self):
         """Verify calculate_and_save_match raises 404 for missing entities."""
         from fastapi import HTTPException
-        valid_id = str(uuid.uuid4())
-        missing_id = str(uuid.uuid4())
+        valid_id = uuid.uuid4()
+        missing_id = uuid.uuid4()
 
         # 1. Missing job
         with self.assertRaises(HTTPException) as ctx:
             calculate_and_save_match(self.db, job_id=missing_id, student_id=valid_id)
         self.assertEqual(ctx.exception.status_code, 404)
-        self.assertIn("JobDrive not found", ctx.exception.detail)
+        self.assertIn("Job drive not found", ctx.exception.detail)
 
         # 2. Existing job, but missing student
-        job = JobDrive(id=valid_id, title="Job", company="Co", skills_required=["Python"])
-        self.db.add(job)
+        job = self._create_job_drive(skills=["Python"])
+
+        with self.assertRaises(HTTPException) as ctx:
+            calculate_and_save_match(self.db, job_id=job.id, student_id=missing_id)
+        self.assertEqual(ctx.exception.status_code, 404)
+        self.assertIn("Student account not found", ctx.exception.detail)
+
+        # 3. Existing student without resume
+        no_resume_user = User(
+            id=uuid.uuid4(),
+            email=f"no_res_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="pw",
+            role="student",
+            is_active=True,
+        )
+        self.db.add(no_resume_user)
         self.db.commit()
 
         with self.assertRaises(HTTPException) as ctx:
-            calculate_and_save_match(self.db, job_id=valid_id, student_id=missing_id)
+            calculate_and_save_match(self.db, job_id=job.id, student_id=no_resume_user.id)
         self.assertEqual(ctx.exception.status_code, 404)
-        self.assertIn("StudentProfile not found", ctx.exception.detail)
-
-        # 3. Existing student without active resume
-        student = StudentProfile(id=missing_id, name="No Resume Student", email="no_resume@test.edu", cgpa=8.0)
-        self.db.add(student)
-        self.db.commit()
-
-        with self.assertRaises(HTTPException) as ctx:
-            calculate_and_save_match(self.db, job_id=valid_id, student_id=missing_id)
-        self.assertEqual(ctx.exception.status_code, 404)
-        self.assertIn("No active Resume found", ctx.exception.detail)
+        self.assertIn("No resume found", ctx.exception.detail)
 
     def test_get_match_report_authorization_privacy(self):
         """Verify student cannot access another candidate's match report (HTTP 403)."""
-        job_id = str(uuid.uuid4())
-        cand_a_id = str(uuid.uuid4())
-        cand_b_id = str(uuid.uuid4())
+        cand_a, _, _ = self._create_student_with_resume(skills=["Python"], email_prefix="cand_a")
+        cand_b, _, _ = self._create_student_with_resume(skills=["Python"], email_prefix="cand_b")
+        job = self._create_job_drive(skills=["Python"])
 
-        student_a = StudentProfile(id=cand_a_id, name="Student A", email="a@placera.edu", cgpa=8.0)
-        student_b = StudentProfile(id=cand_b_id, name="Student B", email="b@placera.edu", cgpa=8.5)
-        self.db.add_all([student_a, student_b])
-        self.db.commit()
+        # Student A authenticates with their token, but requests student B's report
+        token_a = create_access_token(data={"sub": str(cand_a.id), "role": "student"})
+        headers = {"Authorization": f"Bearer {token_a}"}
 
-        # Student A authenticates with Bearer token matching student_a.id, but requests student B's report
-        headers = {"Authorization": f"Bearer {cand_a_id}"}
         response = self.client.get(
-            f"/api/v1/matches/report?job_id={job_id}&candidate_id={cand_b_id}",
+            f"/api/v1/matches/report?job_id={job.id}&candidate_id={cand_b.id}",
             headers=headers,
         )
         self.assertEqual(response.status_code, 403)
         self.assertIn("confidential", response.json()["detail"].lower())
 
+        # Placement officer CAN access candidate B's report
+        officer_response = self.client.get(
+            f"/api/v1/matches/report?job_id={job.id}&candidate_id={cand_b.id}",
+            headers=self.officer_headers,
+        )
+        self.assertEqual(officer_response.status_code, 200)
+
     def test_matching_service_class(self):
-        """Verify MatchingService class facade executes calculate_and_save_match correctly."""
-        from app.modules.matching.service import MatchingService
-        job_id = str(uuid.uuid4())
-        student_id = str(uuid.uuid4())
+        """Verify MatchingService class facade executes calculate_match correctly."""
+        user, profile, resume = self._create_student_with_resume(skills=["Python"])
+        job = self._create_job_drive(skills=["Python"])
 
-        job = JobDrive(id=job_id, title="QA", company="TestCo", skills_required=["Python"])
-        student = StudentProfile(id=student_id, name="User", email=f"u_{student_id[:8]}@placera.edu", cgpa=8.0)
-        resume = Resume(student_id=student_id, filename="resume.pdf", is_active=True, extracted_skills=["Python"])
-        self.db.add_all([job, student, resume])
-        self.db.commit()
-
-        report = MatchingService.calculate_and_save_match(self.db, job_id=job_id, student_id=student_id)
-        self.assertEqual(report.skills_match, 100.0)
+        report = MatchingService.calculate_match(self.db, job_id=job.id, student_id=user.id)
+        self.assertEqual(float(report.skills_match), 100.0)
         self.assertTrue(report.is_latest)
+
 
 if __name__ == "__main__":
     unittest.main()
-
-

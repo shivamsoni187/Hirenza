@@ -1,6 +1,8 @@
 import sys
 import unittest
 import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 backend_dir = Path(__file__).resolve().parent.parent
@@ -11,9 +13,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from app.core.security import create_access_token
 from app.db.session import Base, get_db
-from app.models.matching import JobDrive, Resume, StudentProfile
+from app.modules.jobs.models import JobDrive
+from app.modules.resumes.models import Resume
+from app.modules.users.models import PlacementOfficerProfile, StudentProfile, User
 from main import app
+
 
 class TestStudentSkillGap(unittest.TestCase):
     @classmethod
@@ -44,46 +50,112 @@ class TestStudentSkillGap(unittest.TestCase):
     def setUp(self):
         self.db = self.TestingSessionLocal()
 
+        self.officer_user = User(
+            id=uuid.uuid4(),
+            email=f"officer_sg_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="hashed_pw_test",
+            role="placement_officer",
+            is_active=True,
+        )
+        self.db.add(self.officer_user)
+        self.db.commit()
+
+        self.officer_profile = PlacementOfficerProfile(
+            user_id=self.officer_user.id,
+            full_name="Officer Sharma",
+            college="Placera University",
+            department="Placement Cell",
+            title="Head of Placements",
+        )
+        self.db.add(self.officer_profile)
+        self.db.commit()
+
     def tearDown(self):
         self.db.rollback()
         self.db.query(Resume).delete()
         self.db.query(JobDrive).delete()
         self.db.query(StudentProfile).delete()
+        self.db.query(PlacementOfficerProfile).delete()
+        self.db.query(User).delete()
         self.db.commit()
         self.db.close()
 
-    def test_dynamic_skill_gap_analysis(self):
-        """Verify dynamic skill-gap endpoint calculates real gaps, priorities, and impact."""
-        student_id = str(uuid.uuid4())
-        job_id = str(uuid.uuid4())
-
-        student = StudentProfile(
-            id=student_id,
-            name="Aarav Sharma",
-            email="aarav@placera.edu",
-            cgpa=9.0,
-            target_role="Software Engineer",
-        )
-        resume = Resume(
-            student_id=student_id,
-            filename="resume.pdf",
+    def _create_student(self, name: str, email_prefix: str, skills: list, target_role: str = "Software Engineer"):
+        user = User(
+            id=uuid.uuid4(),
+            email=f"{email_prefix}_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="pw",
+            role="student",
             is_active=True,
-            extracted_skills=["Python", "FastAPI"],
         )
-        job = JobDrive(
-            id=job_id,
-            title="Software Engineer",
-            company="CloudTech",
-            min_cgpa=8.0,
-            skills_required=["Python", "FastAPI", "Docker", "System Design"],
-        )
-        self.db.add_all([student, resume, job])
+        self.db.add(user)
         self.db.commit()
 
-        # Request skill-gap analysis
+        profile = StudentProfile(
+            user_id=user.id,
+            full_name=name,
+            college="Placera University",
+            department="Computer Science & Engineering",
+            graduation_year=2026,
+            admission_number=f"2024BTCS{str(uuid.uuid4().int)[:3]}",
+            cgpa=Decimal("8.80"),
+            target_role=target_role,
+            readiness_score=85,
+        )
+        self.db.add(profile)
+
+        resume = Resume(
+            id=uuid.uuid4(),
+            student_id=user.id,
+            file_name="resume.pdf",
+            storage_key=f"resumes/{uuid.uuid4()}.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+            parse_status="PARSED",
+            extracted_skills=skills,
+            detected_cgpa=Decimal("8.80"),
+        )
+        self.db.add(resume)
+        self.db.commit()
+
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+        return user, profile, resume, token
+
+    def _create_job(self, title: str, skills: list):
+        job = JobDrive(
+            id=uuid.uuid4(),
+            created_by_officer_id=self.officer_user.id,
+            title=title,
+            company="CloudTech",
+            location="Bangalore",
+            category="Software Engineering",
+            salary_range="12-18 LPA",
+            min_cgpa=Decimal("7.50"),
+            deadline=date.today() + timedelta(days=30),
+            skills_required=skills,
+            description="Build scalable microservices and real-time dashboard interfaces.",
+            status="ACTIVE",
+        )
+        self.db.add(job)
+        self.db.commit()
+        return job
+
+    def test_dynamic_skill_gap_analysis(self):
+        """Verify dynamic skill-gap endpoint calculates real gaps, priorities, and impact."""
+        user, profile, resume, token = self._create_student(
+            name="Aarav Sharma",
+            email_prefix="aarav",
+            skills=["Python", "FastAPI"],
+            target_role="Software Engineer",
+        )
+        job = self._create_job(
+            title="Software Engineer",
+            skills=["Python", "FastAPI", "Docker", "System Design"],
+        )
+
         response = self.client.get(
-            f"/api/v1/students/skill-gap?target={job_id}",
-            headers={"Authorization": f"Bearer {student_id}"},
+            f"/api/v1/students/skill-gap?target={job.id}",
+            headers={"Authorization": f"Bearer {token}"},
         )
         self.assertEqual(response.status_code, 200)
 
@@ -96,63 +168,47 @@ class TestStudentSkillGap(unittest.TestCase):
         self.assertIn("System Design", gap_names)
         self.assertNotIn("Python", gap_names)
 
-        # Check priority and impact format
         for g in data["gap_skills"]:
             self.assertIn(g["priority"], ["High", "Medium"])
             self.assertTrue(g["impact"].startswith("+") and g["impact"].endswith("%"))
 
     def test_skill_gap_invalid_target_returns_404(self):
         """Verify explicitly supplied invalid job ID returns HTTP 404 instead of fallback."""
-        student_id = str(uuid.uuid4())
-        student = StudentProfile(
-            id=student_id,
+        user, profile, resume, token = self._create_student(
             name="Bob",
-            email="bob@placera.edu",
-            cgpa=8.0,
+            email_prefix="bob",
+            skills=["SQL", "Python"],
             target_role="Data Engineer",
         )
-        resume = Resume(
-            student_id=student_id,
-            filename="bob.pdf",
-            is_active=True,
-            extracted_skills=["SQL", "Python"],
-        )
-        self.db.add_all([student, resume])
-        self.db.commit()
 
         response = self.client.get(
-            "/api/v1/students/skill-gap?target=non_existent_job_uuid_9999",
-            headers={"Authorization": f"Bearer {student_id}"},
+            f"/api/v1/students/skill-gap?target={uuid.uuid4()}",
+            headers={"Authorization": f"Bearer {token}"},
         )
         self.assertEqual(response.status_code, 404)
 
     def test_skill_gap_fallback_when_no_target_supplied(self):
         """Verify omitting target falls back cleanly to target role or default job."""
-        student_id = str(uuid.uuid4())
-        student = StudentProfile(
-            id=student_id,
+        job = self._create_job(
+            title="Full Stack AI Engineer",
+            skills=["React", "FastAPI", "Python", "Docker"],
+        )
+        user, profile, resume, token = self._create_student(
             name="Charlie",
-            email="charlie@placera.edu",
-            cgpa=8.2,
+            email_prefix="charlie",
+            skills=["React", "FastAPI"],
             target_role="Full Stack AI Engineer",
         )
-        resume = Resume(
-            student_id=student_id,
-            filename="charlie.pdf",
-            is_active=True,
-            extracted_skills=["React", "FastAPI"],
-        )
-        self.db.add_all([student, resume])
-        self.db.commit()
 
         response = self.client.get(
             "/api/v1/students/skill-gap",
-            headers={"Authorization": f"Bearer {student_id}"},
+            headers={"Authorization": f"Bearer {token}"},
         )
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn("match_percentage", data)
         self.assertIn("gap_skills", data)
+
 
 if __name__ == "__main__":
     unittest.main()

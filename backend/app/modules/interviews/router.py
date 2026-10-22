@@ -27,7 +27,7 @@ router = APIRouter(prefix="/interviews", tags=["Interviews"])
 @router.get("/status")
 def interviews_status():
     """Endpoint checking interviews module readiness and status."""
-    return {"module": "interviews", "status": "active", "engine": "heuristic-rubric"}
+    return {"module": "interviews", "status": "placeholder"}
 
 
 @router.get("/questions", response_model=List[InterviewQuestionResponse])

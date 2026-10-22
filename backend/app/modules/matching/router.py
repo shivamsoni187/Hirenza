@@ -24,7 +24,7 @@ class MatchCalculateRequest(BaseModel):
 @router.get("/status")
 def matching_status():
     """Endpoint checking matching module readiness and status."""
-    return {"module": "matching", "status": "active", "engine": "reproducible-semantic-heuristic"}
+    return {"module": "matching", "status": "placeholder"}
 
 
 @router.post("/calculate", response_model=MatchReportRead, status_code=status.HTTP_201_CREATED)

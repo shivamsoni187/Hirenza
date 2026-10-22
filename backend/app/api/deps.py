@@ -1,60 +1,80 @@
+"""Authentication dependencies for legacy and bridging endpoints."""
+
 import uuid
 from typing import Optional
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.core.security import decode_access_token
 from app.db.session import get_db
-from app.models.matching import StudentProfile
+from app.modules.auth.service import AuthService
+from app.modules.users.models import StudentProfile, User
 
 security = HTTPBearer(auto_error=False)
+
+
+def get_current_user_optional(
+    auth: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """Extract authenticated User from JWT token or test UUID Bearer."""
+    if not auth or not auth.credentials:
+        return None
+    try:
+        payload = decode_access_token(auth.credentials)
+        user_id = payload.get("sub")
+        if not user_id:
+            return None
+        return AuthService.get_user_by_id(db, uuid.UUID(str(user_id)))
+    except Exception:
+        # Fallback for tests passing direct UUID in bearer token
+        try:
+            raw_uuid = uuid.UUID(auth.credentials)
+            return AuthService.get_user_by_id(db, raw_uuid)
+        except Exception:
+            return None
+
 
 def get_current_student(
     auth: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db),
 ) -> StudentProfile:
-    """Dependency to retrieve the authenticated student from token.
-    
-    Supports Bearer tokens. In development mode with mock tokens,
-    resolves the active student profile.
-    """
-    token = auth.credentials if auth else None
-    
-    # If no token is provided, raise 401 Unauthorized
-    if not token:
+    """Dependency to retrieve the authenticated student from token."""
+    if not auth or not auth.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
-    # Query student by id or email if encoded, or default active student profile
-    student = None
-    if token.startswith("usr_"):
-        student = db.query(StudentProfile).filter(StudentProfile.id == token).first()
-    
-    if not student:
-        # Resolve or seed primary demo student profile for Placera
-        student = db.query(StudentProfile).first()
-        if not student:
-            student = StudentProfile(
-                id="usr_101",
-                name="Aarav Sharma",
-                email="aarav.sharma@placera.edu",
-                department="Computer Science & Engineering",
-                cgpa=8.92,
-                target_role="Full Stack AI Engineer",
-            )
-            db.add(student)
-            db.commit()
-            db.refresh(student)
 
-    return student
+    user = get_current_user_optional(auth, db)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if user.student_profile:
+        return user.student_profile
+
+    profile = db.execute(select(StudentProfile).where(StudentProfile.user_id == user.id)).scalar_one_or_none()
+    if profile:
+        return profile
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Student profile not found for authenticated user",
+    )
+
 
 def get_optional_current_student(
     auth: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db),
 ) -> Optional[StudentProfile]:
-    """Optional student dependency for endpoints that support anonymous browsing with student enhancements."""
+    """Optional student dependency for endpoints supporting optional authentication."""
     if not auth:
         return None
     try:

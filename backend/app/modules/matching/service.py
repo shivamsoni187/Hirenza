@@ -99,8 +99,8 @@ class MatchingService:
             if isinstance(s, (str, int)) and str(s).strip()
         }
 
-        # Also incorporate student profile skills if available
-        if student_profile and student_profile.skills:
+        # Also incorporate student profile skills if attribute exists
+        if student_profile and hasattr(student_profile, "skills") and student_profile.skills:
             for s in student_profile.skills:
                 if isinstance(s, str) and s.strip():
                     resume_skills_norm[normalize_skill(s)] = s.strip()

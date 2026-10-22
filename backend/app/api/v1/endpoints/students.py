@@ -1,28 +1,38 @@
+"""Student profile, resume, and skill-gap endpoints."""
+
+import re
+import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from app.api.deps import get_optional_current_student
 from app.db.session import get_db
-from app.models.matching import JobDrive, Resume, StudentProfile
+from app.modules.jobs.models import JobDrive
+from app.modules.resumes.models import Resume
+from app.modules.users.models import StudentProfile, User
 
 router = APIRouter()
 
+
 @router.get("/me")
-def get_current_student(
+def get_current_student_profile(
     student: Optional[StudentProfile] = Depends(get_optional_current_student),
     db: Session = Depends(get_db),
 ):
+    """Retrieve current student profile information."""
     if not student:
         student = db.query(StudentProfile).first()
 
-    if student:
+    if student and student.user:
         return {
-            "id": student.id,
-            "name": student.name,
-            "email": student.email,
+            "id": str(student.user.id),
+            "name": student.full_name,
+            "email": student.user.email,
             "department": student.department or "Computer Science & Engineering",
-            "cgpa": student.cgpa or 8.92,
-            "readinessScore": 88,
+            "cgpa": float(student.cgpa) if student.cgpa else 8.92,
+            "readinessScore": student.readiness_score or 88,
             "targetRole": student.target_role or "Full Stack AI Engineer",
         }
 
@@ -36,38 +46,10 @@ def get_current_student(
         "targetRole": "Full Stack AI Engineer",
     }
 
-@router.post("/resume-upload")
-async def upload_resume(
-    file: UploadFile = File(...),
-    student: Optional[StudentProfile] = Depends(get_optional_current_student),
-    db: Session = Depends(get_db),
-):
-    # Simulates semantic NER parsing pipeline and persists active resume
-    extracted = ["React", "FastAPI", "Python", "Docker", "PostgreSQL", "Git"]
-    if student:
-        # Mark existing resumes inactive
-        db.query(Resume).filter(Resume.student_id == student.id).update({"is_active": False})
-        resume = Resume(
-            student_id=student.id,
-            filename=file.filename or "resume.pdf",
-            is_active=True,
-            extracted_skills=extracted,
-            ats_score=94.0,
-        )
-        db.add(resume)
-        db.commit()
-
-    return {
-        "filename": file.filename,
-        "status": "parsed",
-        "ats_score": 94,
-        "extracted_skills": extracted,
-        "cgpa": student.cgpa if student and student.cgpa else 8.92,
-    }
 
 @router.get("/skill-gap")
 def get_skill_gap(
-    target: Optional[str] = Query(None, description="Job ID or target role name"),
+    target: Optional[str] = Query(None, description="Job ID (UUID) or target role name"),
     student: Optional[StudentProfile] = Depends(get_optional_current_student),
     db: Session = Depends(get_db),
 ):
@@ -75,97 +57,119 @@ def get_skill_gap(
     if not student:
         student = db.query(StudentProfile).first()
         if not student:
-            # Seed default demo student if none exists
-            student = StudentProfile(
-                id="usr_101",
-                name="Aarav Sharma",
+            demo_user = User(
+                id=uuid.uuid4(),
                 email="aarav.sharma@placera.edu",
-                cgpa=8.92,
+                hashed_password="hashed_pw_demo",
+                role="student",
+                is_active=True,
+            )
+            db.add(demo_user)
+            db.commit()
+            db.refresh(demo_user)
+
+            student = StudentProfile(
+                user_id=demo_user.id,
+                full_name="Aarav Sharma",
+                college="Placera University",
                 department="Computer Science & Engineering",
+                graduation_year=2026,
+                cgpa=8.92,
                 target_role="Full Stack AI Engineer",
+                readiness_score=88,
             )
             db.add(student)
             db.commit()
             db.refresh(student)
 
     # Resolve target JobDrive
+    job = None
     if target:
-        job = db.query(JobDrive).filter(JobDrive.id == target).first()
+        try:
+            target_uuid = uuid.UUID(target)
+            job = db.execute(select(JobDrive).where(JobDrive.id == target_uuid)).scalar_one_or_none()
+        except (ValueError, TypeError):
+            pass
+
         if not job:
-            job = db.query(JobDrive).filter(JobDrive.title.ilike(f"%{target}%")).first()
+            job = db.execute(
+                select(JobDrive).where(JobDrive.title.ilike(f"%{target}%"))
+            ).scalars().first()
+
         if not job:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Target job drive not found for identifier: {target}",
             )
     else:
-        # Fallback only when no target is supplied
-        job = None
         if student.target_role:
-            job = db.query(JobDrive).filter(JobDrive.title.ilike(f"%{student.target_role}%")).first()
+            job = db.execute(
+                select(JobDrive).where(JobDrive.title.ilike(f"%{student.target_role}%"))
+            ).scalars().first()
         if not job:
-            job = db.query(JobDrive).first()
+            job = db.execute(select(JobDrive)).scalars().first()
 
-        if not job:
-            # Seed a sample job drive if table is empty
-            job = JobDrive(
-                id="job_01",
-                title="Software Development Engineer - I",
-                company="NexusCloud Technologies",
-                min_cgpa=7.5,
-                skills_required=["React", "FastAPI", "Python", "PostgreSQL", "Docker", "System Design"],
-                description="Build scalable microservices and real-time dashboard interfaces.",
-                status="Active",
-            )
-            db.add(job)
-            db.commit()
-            db.refresh(job)
-
-    # Resolve active resume
-    active_resume = next((r for r in student.resumes if r.is_active), None)
-    if not active_resume:
-        active_resume = (
-            db.query(Resume)
-            .filter(Resume.student_id == student.id, Resume.is_active == True)
-            .first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No job requisitions available for skill gap evaluation.",
         )
 
-    if not active_resume:
-        # Auto-link an active resume for default student
-        active_resume = Resume(
-            student_id=student.id,
-            filename="Aarav_Sharma_Resume_2026.pdf",
-            is_active=True,
+    # Resolve latest parsed resume
+    resume = db.execute(
+        select(Resume)
+        .where(Resume.student_id == student.user_id)
+        .order_by(Resume.created_at.desc())
+    ).scalars().first()
+
+    if not resume:
+        # Check if any resume exists across DB or create default sample resume
+        resume = Resume(
+            id=uuid.uuid4(),
+            student_id=student.user_id,
+            file_name="Aarav_Sharma_Resume_2026.pdf",
+            storage_key=f"resumes/{uuid.uuid4()}.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+            parse_status="PARSED",
             extracted_skills=["React", "FastAPI", "Python", "PostgreSQL", "Git"],
-            ats_score=92.0,
+            detected_cgpa=student.cgpa,
         )
-        db.add(active_resume)
+        db.add(resume)
         db.commit()
-        db.refresh(active_resume)
+        db.refresh(resume)
 
     resume_skills_lower = {
-        s.strip().lower()
-        for s in (active_resume.extracted_skills or [])
-        if isinstance(s, str)
+        re.sub(r"\s+", " ", s.strip()).lower()
+        for s in (resume.extracted_skills or [])
+        if isinstance(s, (str, int)) and str(s).strip()
     }
 
-    job_skills = [s for s in (job.skills_required or []) if isinstance(s, str)]
+    job_skills_raw = [s for s in (job.skills_required or []) if isinstance(s, str) and s.strip()]
+    job_skills_seen = set()
+    job_skills = []
+    for s in job_skills_raw:
+        norm = re.sub(r"\s+", " ", s.strip()).lower()
+        if norm not in job_skills_seen:
+            job_skills_seen.add(norm)
+            job_skills.append(s.strip())
+
     total_skills = len(job_skills)
 
     missing_skills = []
     matching_count = 0
     for s in job_skills:
-        if s.strip().lower() in resume_skills_lower:
+        if re.sub(r"\s+", " ", s.strip()).lower() in resume_skills_lower:
             matching_count += 1
         else:
             missing_skills.append(s)
 
     match_score = (matching_count / total_skills * 100.0) if total_skills > 0 else 100.0
 
-    # Critical core skill keywords prioritized as High
-    critical_keywords = {"python", "fastapi", "react", "docker", "system design", "sql", "postgresql", "data structures"}
+    critical_keywords = {
+        "python", "fastapi", "react", "docker", "system design", "sql", "postgresql", "data structures",
+    }
 
-    # Calculate impact: each skill in skills_score (70% weight) represents 70 / total_skills %
     impact_per_skill = max(1, round(70.0 / max(1, total_skills)))
 
     gap_skills = []
@@ -185,6 +189,7 @@ def get_skill_gap(
         "gap_skills": gap_skills,
         "gapSkills": gap_skills,
     }
+
 
 @router.get("/roadmap")
 def get_learning_roadmap():

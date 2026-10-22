@@ -1,5 +1,6 @@
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+
 
 class MatchReportResponse(BaseModel):
     job_id: str
@@ -13,5 +14,4 @@ class MatchReportResponse(BaseModel):
     missing_keywords: List[str]
     is_latest: bool = True
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
