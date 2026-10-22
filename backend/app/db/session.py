@@ -4,6 +4,7 @@ from typing import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from fastapi import HTTPException, status
 from app.core.config import settings
 from app.db.base import Base
 
@@ -37,7 +38,10 @@ def get_db() -> Generator[Session, None, None]:
             ...
     """
     if SessionLocal is None:
-        raise RuntimeError("Database engine is not initialized. Ensure DATABASE_URL is set in backend/.env.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database engine is not initialized. Ensure DATABASE_URL is set in backend/.env.",
+        )
     db = SessionLocal()
     try:
         yield db
