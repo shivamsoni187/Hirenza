@@ -1,3 +1,6 @@
-from app.db.session import Base, SessionLocal, engine, get_db
+"""Database package initialization."""
+
+from app.db.base import Base
+from app.db.session import SessionLocal, engine, get_db
 
 __all__ = ["Base", "SessionLocal", "engine", "get_db"]

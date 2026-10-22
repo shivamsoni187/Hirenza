@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockSkillGap, mockJobs } from "../data/mockData";
-import { api } from "../services/api";
+import { api, isPlacementRole } from "../services/api";
 
 export function SkillGapAnalysis() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -92,10 +92,10 @@ export function SkillGapAnalysis() {
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
           <Link
-            to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
+            to={isPlacementRole(currentRole) ? "/placement/dashboard" : "/student/dashboard"}
             className="hover:text-[#011940] transition-colors"
           >
-            {currentRole === "placement" ? "Placement Portal" : "Student Dashboard"}
+            {isPlacementRole(currentRole) ? "Placement Portal" : "Student Dashboard"}
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
           <span className="font-semibold text-[#011940]">Skill Gap Analysis</span>

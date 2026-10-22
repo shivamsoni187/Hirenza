@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Sparkles,
@@ -9,13 +10,68 @@ import {
   ArrowRight,
   CheckCircle2,
   Target,
+  Send,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
-import { mockCurrentUser, mockJobs, mockSkillGap } from "../data/mockData";
+import { api } from "../services/api";
+import { mockJobs, mockSkillGap } from "../data/mockData";
 import Button from "../components/Button";
 
 export function StudentDashboard() {
-  const student = mockCurrentUser;
-  const recommendedJobs = mockJobs.slice(0, 3);
+  const student = api.auth.getCurrentUser() || {};
+  const [jobs, setJobs] = useState(mockJobs.slice(0, 3));
+  const [appliedJobIds, setAppliedJobIds] = useState(new Set());
+  const [applyingJobId, setApplyingJobId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      try {
+        const [liveJobs, myApps] = await Promise.all([
+          api.jobs.getAll(),
+          api.applications.getMyApplications(),
+        ]);
+        if (isMounted) {
+          if (Array.isArray(liveJobs) && liveJobs.length > 0) {
+            setJobs(liveJobs.slice(0, 4));
+          }
+          if (Array.isArray(myApps)) {
+            setAppliedJobIds(new Set(myApps.map((a) => a.job_id)));
+          }
+        }
+      } catch (err) {
+        console.warn("Could not load live student dashboard data:", err);
+      }
+    }
+    loadData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleApply = async (job) => {
+    setFeedback(null);
+    setApplyingJobId(job.id);
+    try {
+      await api.applications.apply(job.id);
+      setAppliedJobIds((prev) => new Set([...prev, job.id]));
+      setFeedback({
+        type: "success",
+        message: `Application submitted successfully for ${job.title} at ${job.company}!`,
+      });
+      setTimeout(() => setFeedback(null), 5000);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err.message || "Failed to submit application.",
+      });
+      setTimeout(() => setFeedback(null), 6000);
+    } finally {
+      setApplyingJobId(null);
+    }
+  };
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
@@ -132,20 +188,47 @@ export function StudentDashboard() {
               <Briefcase className="w-5 h-5 text-[#011940]" />
               <h2 className="text-lg font-bold text-[#011940]">Top Recommended Campus Drives</h2>
             </div>
-            <Link to="/placement/jobs" className="text-xs text-[#011940] hover:text-[#072658] font-bold flex items-center gap-1">
-              Browse all 24 drives <ArrowRight className="w-3 h-3" />
+            <Link to="/student/match-results" className="text-xs text-[#011940] hover:text-[#072658] font-bold flex items-center gap-1">
+              Browse all {jobs.length} drives <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
 
+          {/* Application Notification Banner */}
+          {feedback && (
+            <div
+              className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-center justify-between shadow-sm animate-in fade-in duration-300 ${
+                feedback.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-800"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {feedback.type === "success" ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span className="font-semibold">{feedback.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                className="font-bold text-xs p-1"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           <div className="space-y-3">
-            {recommendedJobs.map((job) => (
+            {jobs.map((job) => (
               <div
                 key={job.id}
                 className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
                 <div className="flex items-start gap-4">
                   <img
-                    src={job.logo}
+                    src={job.logo || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80"}
                     alt={job.company}
                     className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0]"
                   />
@@ -153,14 +236,14 @@ export function StudentDashboard() {
                     <div className="flex items-center gap-2">
                       <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40 font-bold">
-                        {job.matchScore}% Match
+                        {job.matchScore || 90}% Match
                       </span>
                     </div>
                     <p className="text-xs text-[#64748B] mt-0.5">
                       {job.company} • {job.location} • <span className="text-[#011940] font-bold">{job.salary}</span>
                     </p>
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {job.skillsRequired.slice(0, 4).map((skill, i) => (
+                      {(job.skillsRequired || []).slice(0, 4).map((skill, i) => (
                         <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-[#F5F7FB] border border-[#E2E8F0] text-[#181818] font-medium">
                           {skill}
                         </span>
@@ -169,9 +252,26 @@ export function StudentDashboard() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                  <Link to={`/student/match-results?job=${job.id}`} className="w-full sm:w-auto">
-                    <Button variant="primary" size="sm" fullWidth icon={Target}>
+                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
+                  {appliedJobIds.has(job.id) ? (
+                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Applied
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={applyingJobId === job.id ? RefreshCw : Send}
+                      disabled={applyingJobId === job.id}
+                      onClick={() => handleApply(job)}
+                      className={applyingJobId === job.id ? "opacity-75" : ""}
+                    >
+                      {applyingJobId === job.id ? "Submitting..." : "Apply"}
+                    </Button>
+                  )}
+                  <Link to={`/student/match-results?job=${job.id}`}>
+                    <Button variant="primary" size="sm" icon={Target}>
                       Match Report
                     </Button>
                   </Link>

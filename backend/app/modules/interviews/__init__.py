@@ -1,10 +1,7 @@
-"""Interview intelligence module package."""
-from app.modules.interviews.models import InterviewQuestion, InterviewAttempt
-from app.modules.interviews.service import InterviewService, evaluate_answer_rubric
+"""Interviews module initialization."""
 
-__all__ = [
-    "InterviewQuestion",
-    "InterviewAttempt",
-    "InterviewService",
-    "evaluate_answer_rubric",
-]
+from app.modules.interviews.models import InterviewAttempt, InterviewQuestion
+from app.modules.interviews.router import router
+from app.modules.interviews.service import InterviewService
+
+__all__ = ["InterviewAttempt", "InterviewQuestion", "InterviewService", "router"]

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   UploadCloud,
@@ -8,25 +8,42 @@ import {
   RefreshCw,
   BadgeCheck,
   Cpu,
+  AlertCircle,
 } from "lucide-react";
 import Button from "../components/Button";
 import { api } from "../services/api";
 
 export function ResumeUpload() {
   const [isUploading, setIsUploading] = useState(false);
-  const [parseResult, setParseResult] = useState({
-    fileName: "Aarav_Sharma_Resume_2026.pdf",
-    uploadedAt: "Oct 15, 2026",
-    atsScore: 94,
-    skills: [
-      "React 19", "JavaScript (ES6+)", "Python 3.12", "FastAPI", "Node.js",
-      "PostgreSQL", "Docker", "Git & GitHub", "REST APIs", "Tailwind CSS",
-      "Data Structures", "Algorithms"
-    ],
-    experienceSummary: "Built 3 full-stack applications with FastAPI & React, including real-time campus event portal and automated grading tool.",
-    cgpaDetected: "8.92 / 10.0",
-    educationDetected: "B.Tech in Computer Science & Engineering (2022 - 2026)",
-  });
+  const [uploadError, setUploadError] = useState("");
+  const [parseResult, setParseResult] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadActiveResume() {
+      try {
+        const resumes = await api.students.getMyResumes();
+        if (isMounted && Array.isArray(resumes) && resumes.length > 0) {
+          const active = resumes.find((r) => r.is_active_resume) || resumes[0];
+          setParseResult({
+            fileName: active.file_name,
+            uploadedAt: new Date(active.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+            atsScore: active.ats_score || 85,
+            skills: active.extracted_skills || [],
+            experienceSummary: active.experience_summary || "Extracted technical experience and projects.",
+            cgpaDetected: active.detected_cgpa ? `${active.detected_cgpa} / 10.0` : "Not detected",
+            educationDetected: active.detected_education || "Engineering Degree",
+          });
+        }
+      } catch (err) {
+        console.warn("Could not load existing resumes:", err);
+      }
+    }
+    loadActiveResume();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -42,21 +59,29 @@ export function ResumeUpload() {
   };
 
   const handleFileSelected = async (selectedFile) => {
+    setUploadError("");
+    
+    // Strict 5MB limit
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setUploadError("File size exceeds 5MB limit. Please upload a smaller PDF or DOCX file.");
+      return;
+    }
+
     setIsUploading(true);
 
     try {
       const res = await api.students.uploadResume(selectedFile);
       setParseResult({
-        fileName: selectedFile.name,
-        uploadedAt: "Just now",
-        atsScore: 96,
+        fileName: res.fileName,
+        uploadedAt: res.uploadDate || "Just now",
+        atsScore: res.atsScore,
         skills: res.parsedSkills,
-        experienceSummary: "Extracted projects in modern web architectures, API development, and distributed systems.",
-        cgpaDetected: "8.92 / 10.0",
-        educationDetected: "B.Tech Computer Science & Engineering",
+        experienceSummary: res.experienceSummary,
+        cgpaDetected: res.cgpaDetected || "Not detected",
+        educationDetected: res.educationDetected,
       });
     } catch (err) {
-      console.error(err);
+      setUploadError(err.message || "Failed to upload and parse resume. Please ensure file is valid PDF or DOCX.");
     } finally {
       setIsUploading(false);
     }
@@ -77,6 +102,23 @@ export function ResumeUpload() {
           Upload your latest resume to automatically parse technical skills, calculate ATS health, and unlock real-time match rankings.
         </p>
       </div>
+
+      {/* Error Alert Banner */}
+      {uploadError && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center justify-between shadow-sm animate-in fade-in duration-300">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span className="font-semibold">{uploadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUploadError("")}
+            className="text-rose-600 hover:text-rose-800 p-1 font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Upload Dropzone */}
       <div
@@ -99,7 +141,7 @@ export function ResumeUpload() {
           Drag and drop your resume here, or <span className="text-[#011940] underline font-bold">browse files</span>
         </h3>
         <p className="text-xs text-[#64748B] max-w-sm mx-auto mb-4">
-          Supports standard PDF and DOCX formats up to 10MB. Formats are parsed instantly using semantic NER models.
+          Supports standard PDF and DOCX formats up to 5MB. Resumes are parsed and securely stored in your private vault.
         </p>
 
         <div className="flex items-center justify-center gap-4 text-xs text-[#64748B]">

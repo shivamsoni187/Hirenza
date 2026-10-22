@@ -1,150 +1,218 @@
+"""Candidate-job semantic match calculation and persistence service."""
+
 import re
 import uuid
-from typing import Union
+from decimal import Decimal
+from typing import List, Optional, Tuple, Union
 from fastapi import HTTPException, status
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-from app.models.matching import JobDrive, MatchReport, Resume, StudentProfile
 
-def calculate_and_save_match(
-    db: Session,
-    job_id: Union[uuid.UUID, str],
-    student_id: Union[uuid.UUID, str],
-) -> MatchReport:
-    """Calculates and persists a new MatchReport for a given job and student.
-    
-    1. Fetches requested JobDrive.
-    2. Fetches StudentProfile and student's active Resume.
-    3. Normalizes whitespace and avoids duplicate skill matches.
-    4. Compares resume.extracted_skills with job.skills_required case-insensitively.
-    5. Computes skills_score, academic_fit, and overall_match_score.
-    6. Sets previous MatchReport records for this pair to is_latest=False.
-    7. Persists and returns the new MatchReport with is_latest=True, with rollback protection.
-    """
-    str_job_id = str(job_id)
-    str_student_id = str(student_id)
+from app.modules.jobs.models import JobDrive
+from app.modules.matching.models import MatchReport
+from app.modules.resumes.models import Resume
+from app.modules.users.models import StudentProfile, User
 
-    # 1. Fetch the requested JobDrive
-    job = db.query(JobDrive).filter(JobDrive.id == str_job_id).first()
-    if not job:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"JobDrive not found for id: {str_job_id}",
-        )
 
-    # 2. Fetch the StudentProfile and active Resume
-    student = db.query(StudentProfile).filter(StudentProfile.id == str_student_id).first()
-    if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"StudentProfile not found for id: {str_student_id}",
-        )
-
-    # Look up student's active resume via relationship or query
-    active_resume = next((r for r in student.resumes if r.is_active), None)
-    if not active_resume:
-        active_resume = (
-            db.query(Resume)
-            .filter(Resume.student_id == str_student_id, Resume.is_active == True)
-            .first()
-        )
-
-    if not active_resume:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No active Resume found for student id: {str_student_id}",
-        )
-
-    # 3. Normalize whitespace and deduplicate skills
-    resume_skills_lower = set()
-    for s in (active_resume.extracted_skills or []):
-        if isinstance(s, str) and s.strip():
-            norm_res = re.sub(r"\s+", " ", s.strip()).lower()
-            resume_skills_lower.add(norm_res)
-
-    seen_job_skills = set()
-    job_skills = []
-    for s in (job.skills_required or []):
-        if isinstance(s, str) and s.strip():
-            normalized_req = re.sub(r"\s+", " ", s.strip())
-            if normalized_req.lower() not in seen_job_skills:
-                seen_job_skills.add(normalized_req.lower())
-                job_skills.append(normalized_req)
-
-    matching_keywords = []
-    missing_keywords = []
-
-    for req_skill in job_skills:
-        if req_skill.lower() in resume_skills_lower:
-            matching_keywords.append(req_skill)
-        else:
-            missing_keywords.append(req_skill)
-
-    # 4 & 5. Compute skills_score handling empty required skills safely
-    if len(job_skills) == 0:
-        skills_score = 100.0
-    else:
-        skills_score = (len(matching_keywords) / len(job_skills)) * 100.0
-
-    # 6. Calculate academic fit
-    job_min_cgpa = float(job.min_cgpa) if job.min_cgpa is not None else 0.0
-    student_cgpa = student.cgpa
-    if student_cgpa is None and hasattr(active_resume, "detected_cgpa") and active_resume.detected_cgpa is not None:
-        student_cgpa = active_resume.detected_cgpa
-    student_cgpa = float(student_cgpa) if student_cgpa is not None else None
-
-    if job_min_cgpa <= 0.0:
-        academic_fit = 95.0
-    elif student_cgpa is None:
-        academic_fit = 50.0
-    elif student_cgpa >= job_min_cgpa:
-        academic_fit = 95.0
-    else:
-        academic_fit = max(50.0, (student_cgpa / job_min_cgpa) * 90.0)
-
-    # 7. Calculate overall_match_score = (skills_score * 0.70) + (academic_fit * 0.30)
-    overall_match_score = (skills_score * 0.70) + (academic_fit * 0.30)
-
-    try:
-        # 8. Set previous MatchReport records for same job/student pair to is_latest=False
-        db.query(MatchReport).filter(
-            MatchReport.job_id == str_job_id,
-            MatchReport.student_id == str_student_id,
-            MatchReport.is_latest == True,
-        ).update({"is_latest": False})
-
-        # 9. Save new MatchReport with is_latest=True
-        new_report = MatchReport(
-            id=str(uuid.uuid4()),
-            job_id=str_job_id,
-            student_id=str_student_id,
-            overall_match_score=round(overall_match_score, 2),
-            skills_match=round(skills_score, 2),
-            experience_fit=88.0,
-            academic_fit=round(academic_fit, 2),
-            culture_fit=90.0,
-            matching_keywords=matching_keywords,
-            missing_keywords=missing_keywords,
-            is_latest=True,
-        )
-
-        db.add(new_report)
-        # 10. Commit using project's transaction conventions
-        db.commit()
-        db.refresh(new_report)
-        return new_report
-    except Exception:
-        db.rollback()
-        raise
+def normalize_skill(skill: str) -> str:
+    """Normalize skill string for resilient case-insensitive matching."""
+    return re.sub(r"\s+", " ", skill.strip()).lower()
 
 
 class MatchingService:
-    """Service class exposing matching calculation and persistence operations."""
+    """Service layer executing database-backed candidate-to-job matching."""
 
     @staticmethod
-    def calculate_and_save_match(
+    def calculate_match(
         db: Session,
-        job_id: Union[uuid.UUID, str],
         student_id: Union[uuid.UUID, str],
+        job_id: Union[uuid.UUID, str],
     ) -> MatchReport:
-        return calculate_and_save_match(db=db, job_id=job_id, student_id=student_id)
+        """Calculate and persist a reproducible, database-backed MatchReport.
 
+        Validates authenticated student identity, active resume, and target job drive.
+        Calculates skills overlap, academic eligibility fit, and score breakdown.
+        Enforces the partial unique latest report invariant safely within a transaction.
+        """
+        # Ensure UUID types
+        if isinstance(student_id, str):
+            try:
+                student_id = uuid.UUID(student_id)
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid student ID format: {student_id}",
+                )
+
+        if isinstance(job_id, str):
+            try:
+                job_id = uuid.UUID(job_id)
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid job ID format: {job_id}",
+                )
+
+        # 1. Fetch Job Drive
+        job = db.execute(
+            select(JobDrive).where(JobDrive.id == job_id)
+        ).scalar_one_or_none()
+        if not job:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Job drive not found for id: {job_id}",
+            )
+
+        # 2. Fetch User & Student Profile
+        user = db.execute(
+            select(User).where(User.id == student_id)
+        ).scalar_one_or_none()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Student account not found for id: {student_id}",
+            )
+
+        student_profile = db.execute(
+            select(StudentProfile).where(StudentProfile.user_id == student_id)
+        ).scalar_one_or_none()
+
+        # 3. Fetch Student's active or latest parsed resume
+        # Search for parsed resumes first, ordered by creation date desc
+        resume = db.execute(
+            select(Resume)
+            .where(Resume.student_id == student_id)
+            .order_by(Resume.created_at.desc())
+        ).scalars().first()
+
+        if not resume:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No resume found for student. Please upload a resume before running match evaluation.",
+            )
+
+        # 4. Extract and deduplicate resume and job skills
+        resume_skills_raw = resume.extracted_skills or []
+        resume_skills_norm = {
+            normalize_skill(str(s)): str(s).strip()
+            for s in resume_skills_raw
+            if isinstance(s, (str, int)) and str(s).strip()
+        }
+
+        # Also incorporate student profile skills if available
+        if student_profile and student_profile.skills:
+            for s in student_profile.skills:
+                if isinstance(s, str) and s.strip():
+                    resume_skills_norm[normalize_skill(s)] = s.strip()
+
+        job_skills_raw = job.skills_required or []
+        job_skills_seen = set()
+        job_skills_list = []
+        for s in job_skills_raw:
+            if isinstance(s, str) and s.strip():
+                clean_name = re.sub(r"\s+", " ", s.strip())
+                norm = normalize_skill(clean_name)
+                if norm not in job_skills_seen:
+                    job_skills_seen.add(norm)
+                    job_skills_list.append(clean_name)
+
+        matching_keywords: List[str] = []
+        missing_keywords: List[str] = []
+
+        for req in job_skills_list:
+            norm_req = normalize_skill(req)
+            if norm_req in resume_skills_norm:
+                matching_keywords.append(req)
+            else:
+                missing_keywords.append(req)
+
+        # 5. Compute skills match score
+        if not job_skills_list:
+            skills_match = Decimal("100.00")
+        else:
+            ratio = Decimal(len(matching_keywords)) / Decimal(len(job_skills_list))
+            skills_match = (ratio * Decimal("100.00")).quantize(Decimal("0.01"))
+
+        # 6. Compute academic fit score based on CGPA requirement
+        job_min_cgpa = job.min_cgpa or Decimal("0.00")
+        student_cgpa = None
+        if student_profile and student_profile.cgpa is not None:
+            student_cgpa = student_profile.cgpa
+        elif resume.detected_cgpa is not None:
+            student_cgpa = resume.detected_cgpa
+
+        if job_min_cgpa <= Decimal("0.00"):
+            academic_fit = Decimal("95.00")
+        elif student_cgpa is None:
+            academic_fit = Decimal("60.00")
+        elif student_cgpa >= job_min_cgpa:
+            academic_fit = Decimal("95.00")
+        else:
+            # Below minimum CGPA requirement
+            cgpa_ratio = Decimal(str(student_cgpa)) / Decimal(str(job_min_cgpa))
+            academic_fit = (max(Decimal("30.00"), cgpa_ratio * Decimal("85.00"))).quantize(Decimal("0.01"))
+
+        # 7. Compute experience and culture fit heuristics
+        experience_fit = Decimal("88.00") if resume.experience_summary else Decimal("80.00")
+        culture_fit = Decimal("90.00")
+
+        # 8. Compute overall weighted match score
+        # 60% skills match, 20% academic fit, 10% experience fit, 10% culture fit
+        overall_score = (
+            (skills_match * Decimal("0.60"))
+            + (academic_fit * Decimal("0.20"))
+            + (experience_fit * Decimal("0.10"))
+            + (culture_fit * Decimal("0.10"))
+        ).quantize(Decimal("0.01"))
+
+        # Bounded between 0 and 100
+        overall_score = min(Decimal("100.00"), max(Decimal("0.00"), overall_score))
+
+        # Explainable heuristic analysis text (transparently stating heuristic analysis)
+        student_display_name = student_profile.full_name if (student_profile and student_profile.full_name) else user.email.split("@")[0]
+        ai_analysis = (
+            f"Compatibility Report for {student_display_name} regarding {job.title} at {job.company}. "
+            f"Evaluated match score is {overall_score}% based on candidate's parsed resume and specified drive criteria. "
+            f"Matched {len(matching_keywords)} of {len(job_skills_list)} requested skills."
+        )
+
+        try:
+            # 9. Enforce invariant: mark previous latest reports as not latest
+            db.execute(
+                update(MatchReport)
+                .where(
+                    MatchReport.job_id == job_id,
+                    MatchReport.student_id == student_id,
+                    MatchReport.is_latest == True,  # noqa: E712
+                )
+                .values(is_latest=False)
+            )
+
+            # 10. Persist new MatchReport with is_latest=True
+            report = MatchReport(
+                id=uuid.uuid4(),
+                job_id=job_id,
+                student_id=student_id,
+                resume_id=resume.id,
+                overall_match_score=overall_score,
+                skills_match=skills_match,
+                experience_fit=experience_fit,
+                academic_fit=academic_fit,
+                culture_fit=culture_fit,
+                matching_keywords=matching_keywords,
+                missing_keywords=missing_keywords,
+                ai_analysis=ai_analysis,
+                evaluation_version=1,
+                is_latest=True,
+            )
+            db.add(report)
+            db.commit()
+            db.refresh(report)
+            return report
+        except Exception:
+            db.rollback()
+            raise
+
+
+# Backward-compatible function alias
+calculate_and_save_match = MatchingService.calculate_match

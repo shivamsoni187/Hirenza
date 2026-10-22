@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Button from "../components/Button";
 import { mockJobs } from "../data/mockData";
-import { api } from "../services/api";
+import { api, isPlacementRole } from "../services/api";
 
 export function MatchResults() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -341,10 +341,10 @@ export function MatchResults() {
           </Link>
           <ChevronRight className="w-3 h-3 text-slate-400" />
           <Link
-            to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"}
+            to={isPlacementRole(currentRole) ? "/placement/dashboard" : "/student/dashboard"}
             className="hover:text-[#011940] transition-colors"
           >
-            {currentRole === "placement" ? "Placement Portal" : "Student Portal"}
+            {isPlacementRole(currentRole) ? "Placement Portal" : "Student Portal"}
           </Link>
           <ChevronRight className="w-3 h-3 text-slate-400" />
           <span className="font-semibold text-[#011940]">Job Match Report</span>

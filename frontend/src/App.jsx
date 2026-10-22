@@ -1,3 +1,4 @@
+import { api, isPlacementRole } from './services/api';
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 
@@ -19,16 +20,17 @@ import MatchResults from './pages/MatchResults';
 import SkillGapAnalysis from './pages/SkillGapAnalysis';
 import InterviewPrep from './pages/InterviewPrep';
 import LearningRoadmap from './pages/LearningRoadmap';
+import ResetPassword from './pages/ResetPassword';
 import NotFound from './pages/NotFound';
 
 // Layout wrapper for Authenticated / Dashboard views
 function DashboardLayout({ currentRole, onRoleSwitch }) {
   return (
-    <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
+    <div className="h-screen bg-[#F5F7FB] text-[#181818] flex flex-col overflow-hidden">
       <Navbar currentRole={currentRole} onRoleSwitch={onRoleSwitch} />
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar role={currentRole} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-full overflow-y-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
@@ -39,7 +41,7 @@ function DashboardLayout({ currentRole, onRoleSwitch }) {
 // Layout wrapper for Public views (Landing, Auth)
 function PublicLayout({ currentRole, onRoleSwitch }) {
   const location = useLocation();
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/register' || location.pathname === '/reset-password';
 
   return (
     <div className="min-h-screen bg-[#F5F7FB] text-[#181818] flex flex-col">
@@ -53,23 +55,26 @@ function PublicLayout({ currentRole, onRoleSwitch }) {
 
 export function App() {
   const [currentRole, setCurrentRole] = useState(() => {
-    return localStorage.getItem('placera_user_role') || localStorage.getItem('sb_user_role') || 'student';
+    return api.auth.getRole();
   });
 
   useEffect(() => {
-    // If not seeded, provide a default token so user can immediately preview and explore
-    if (!localStorage.getItem('placera_auth_token') && !localStorage.getItem('sb_auth_token')) {
-      localStorage.setItem('placera_auth_token', 'demo_token_seed_student');
-      localStorage.setItem('placera_user_role', 'student');
-      localStorage.setItem('sb_auth_token', 'demo_token_seed_student');
-      localStorage.setItem('sb_user_role', 'student');
-    }
+    const syncAuth = () => {
+      const active = api.auth.getRole();
+      setCurrentRole(active);
+    };
+
+    window.addEventListener('placera_auth_change', syncAuth);
+    window.addEventListener('storage', syncAuth);
+
+    return () => {
+      window.removeEventListener('placera_auth_change', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
   }, []);
 
   const handleRoleSwitch = (newRole) => {
     setCurrentRole(newRole);
-    localStorage.setItem('placera_user_role', newRole);
-    localStorage.setItem('sb_user_role', newRole);
   };
 
   return (
@@ -80,6 +85,7 @@ export function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
         </Route>
 
         {/* Student Portal Routes */}
@@ -110,7 +116,7 @@ export function App() {
           </Route>
 
           {/* Direct Convenience Aliases */}
-          <Route path="/dashboard" element={<Navigate to={currentRole === "placement" ? "/placement/dashboard" : "/student/dashboard"} replace />} />
+          <Route path="/dashboard" element={<Navigate to={isPlacementRole(currentRole) ? "/placement/dashboard" : "/student/dashboard"} replace />} />
           <Route path="/resume" element={<Navigate to="/student/resume-upload" replace />} />
           <Route path="/skill-gap" element={<Navigate to="/student/skill-gap" replace />} />
           <Route path="/roadmap" element={<Navigate to="/student/roadmap" replace />} />
