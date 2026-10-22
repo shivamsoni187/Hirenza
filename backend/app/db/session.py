@@ -5,6 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
+from app.db.base import Base
 
 engine = None
 SessionLocal = None
@@ -42,3 +43,6 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+__all__ = ["Base", "engine", "SessionLocal", "get_db"]

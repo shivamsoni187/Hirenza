@@ -183,6 +183,7 @@ class StudentSkillGap(Base):
             "target_role",
             unique=True,
             postgresql_where=text("is_latest = TRUE"),
+            sqlite_where=text("is_latest = 1"),
         ),
     )
 

@@ -187,6 +187,10 @@ def seed_interview_questions(db: Session) -> Dict[str, int]:
     return {"inserted": inserted, "skipped": skipped, "total": len(CURATED_QUESTIONS)}
 
 
+# Backward-compatible alias
+seed_questions = seed_interview_questions
+
+
 if __name__ == "__main__":
     if SessionLocal is None:
         print("Error: DATABASE_URL not configured. Ensure backend/.env exists.")

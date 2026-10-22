@@ -66,6 +66,7 @@ class MatchReport(Base):
             "student_id",
             unique=True,
             postgresql_where=text("is_latest = TRUE"),
+            sqlite_where=text("is_latest = 1"),
         ),
     )
 

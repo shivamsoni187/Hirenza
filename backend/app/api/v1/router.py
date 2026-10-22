@@ -1,6 +1,6 @@
 """API v1 Router aggregator.
 
-Consolidates health checks, database readiness probes, module domain routes, and preserved legacy endpoints.
+Consolidates health checks, database readiness probes, module domain routes, and preserved endpoints.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,7 +21,7 @@ from app.modules.matching import router as matching_module_router
 from app.modules.interviews import router as interviews_module_router
 from app.modules.notifications import router as notifications_module_router
 
-# Preserve existing endpoints so teammate work remains 100% operational
+# Import endpoint routers
 from app.api.v1.endpoints import (
     analytics as legacy_analytics,
     candidates as legacy_candidates,
@@ -69,23 +69,27 @@ def database_readiness(db: Session = Depends(get_db)):
         )
 
 
-# Include real authentication router
+# Real authentication router
 api_router.include_router(auth_module_router, prefix="/auth", tags=["Authentication"])
 
-# Real domain modules (Ashish's ownership: Resumes, Job Drives, Applications, Notifications)
+# Real domain modules (Resumes, Job Drives, Applications, Notifications)
 api_router.include_router(resumes_module_router)
 api_router.include_router(jobs_module_router)
 api_router.include_router(applications_module_router)
 api_router.include_router(notifications_module_router, prefix="/notifications", tags=["Notifications"])
 
-# Preserved endpoints for teammate integration
+# Matching and Interviews domain routers
+api_router.include_router(matching_module_router)
+api_router.include_router(interviews_module_router)
+
+# Preserved endpoints for teammate integration and legacy routes
 api_router.include_router(legacy_students.router, prefix="/students", tags=["Students"])
 api_router.include_router(legacy_candidates.router, prefix="/candidates", tags=["Candidates"])
 api_router.include_router(legacy_matches.router, prefix="/matches", tags=["Matching & Vectors"])
 api_router.include_router(legacy_analytics.router, prefix="/analytics", tags=["Analytics"])
 api_router.include_router(legacy_jobs.router, prefix="/legacy/jobs", tags=["Legacy Jobs - Mocks"])
 
-# Include domain module routes (modular architecture & status probes)
+# Modular namespace routes
 api_router.include_router(users_module_router, prefix="/modules", tags=["Modules - Users"])
 api_router.include_router(resumes_module_router, prefix="/modules", tags=["Modules - Resumes"])
 api_router.include_router(jobs_module_router, prefix="/modules", tags=["Modules - Jobs"])
@@ -94,3 +98,5 @@ api_router.include_router(applications_module_router, prefix="/modules", tags=["
 api_router.include_router(matching_module_router, prefix="/modules", tags=["Modules - Matching"])
 api_router.include_router(interviews_module_router, prefix="/modules", tags=["Modules - Interviews"])
 api_router.include_router(notifications_module_router, prefix="/modules/notifications", tags=["Modules - Notifications"])
+
+__all__ = ["api_router", "health_check", "database_readiness"]

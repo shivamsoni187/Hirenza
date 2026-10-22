@@ -24,6 +24,11 @@ ENV/
 .env
 .env.production
 
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

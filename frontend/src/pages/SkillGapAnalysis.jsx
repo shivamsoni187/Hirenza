@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -20,6 +20,41 @@ export function SkillGapAnalysis() {
   const selectedJobId = searchParams.get("job") || "job_01";
   const [addedSkills, setAddedSkills] = useState({});
   const [priorityFilter, setPriorityFilter] = useState("All");
+  const [skillGapData, setSkillGapData] = useState(mockSkillGap);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchSkillGap() {
+      try {
+        const live = await api.students.getSkillGap(selectedJobId);
+        if (isMounted && live) {
+          setSkillGapData(live);
+        }
+      } catch (err) {
+        console.warn("Using fallback skill gap data:", err);
+      }
+    }
+    fetchSkillGap();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedJobId]);
+
+  const activeSkillGap = useMemo(() => {
+    const rawGaps = skillGapData.gapSkills || skillGapData.gap_skills || mockSkillGap.gapSkills;
+    return {
+      targetRole: skillGapData.targetRole || skillGapData.target_role || mockSkillGap.targetRole,
+      overallMatchScore: skillGapData.overallMatchScore ?? skillGapData.match_percentage ?? mockSkillGap.overallMatchScore,
+      summary: skillGapData.summary || mockSkillGap.summary,
+      strongSkills: skillGapData.strongSkills || mockSkillGap.strongSkills,
+      gapSkills: rawGaps.map((g, idx) => ({
+        ...g,
+        current: g.current ?? (idx === 0 ? 40 : 35),
+        required: g.required ?? 85,
+      })),
+      recommendedAction: skillGapData.recommendedAction || mockSkillGap.recommendedAction,
+    };
+  }, [skillGapData]);
 
   const handleJobChange = (newJobId) => {
     setSearchParams({ job: newJobId });
@@ -33,16 +68,17 @@ export function SkillGapAnalysis() {
   };
 
   // Filtered gap skills by priority
-  const filteredGaps =
-    priorityFilter === "All"
-      ? mockSkillGap.gapSkills
-      : mockSkillGap.gapSkills.filter(
-          (gap) => gap.priority.toLowerCase() === priorityFilter.toLowerCase()
-        );
+  const filteredGaps = useMemo(() => {
+    if (priorityFilter === "All") return activeSkillGap.gapSkills;
+    return activeSkillGap.gapSkills.filter(
+      (gap) => gap.priority.toLowerCase() === priorityFilter.toLowerCase()
+    );
+  }, [activeSkillGap, priorityFilter]);
 
-  const highPriorityCount = mockSkillGap.gapSkills.filter(
+  const highPriorityCount = activeSkillGap.gapSkills.filter(
     (g) => g.priority === "High"
   ).length;
+
 
   return (
     <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-16">
@@ -133,7 +169,7 @@ export function SkillGapAnalysis() {
               <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Your Match</span>
                 <span className="text-xl font-bold text-[#011940]">
-                  {mockSkillGap.overallMatchScore || 88}%
+                  {activeSkillGap.overallMatchScore || 88}%
                 </span>
               </div>
               <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
@@ -160,7 +196,7 @@ export function SkillGapAnalysis() {
               <span>Diagnostic Evaluation</span>
             </div>
             <p className="text-xs sm:text-sm text-[#475569] leading-relaxed pt-1">
-              {mockSkillGap.summary}
+              {activeSkillGap.summary}
             </p>
           </div>
 
@@ -170,7 +206,7 @@ export function SkillGapAnalysis() {
               <span>Recommended Strategy</span>
             </div>
             <p className="text-xs sm:text-sm text-[#475569] leading-relaxed pt-1">
-              {mockSkillGap.recommendedAction}
+              {activeSkillGap.recommendedAction}
             </p>
           </div>
         </div>
@@ -185,7 +221,7 @@ export function SkillGapAnalysis() {
           <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
             <div>
               <h3 className="text-base font-bold text-[#011940]">
-                Identified Skill Gaps ({mockSkillGap.gapSkills.length})
+                Identified Skill Gaps ({activeSkillGap.gapSkills.length})
               </h3>
               <p className="text-xs text-[#64748B] mt-0.5">
                 Priority topics required to meet role benchmark
@@ -205,7 +241,7 @@ export function SkillGapAnalysis() {
                       : "text-[#64748B] hover:text-[#011940]"
                   }`}
                 >
-                  {tab === "All" ? `All (${mockSkillGap.gapSkills.length})` : `${tab} Priority`}
+                  {tab === "All" ? `All (${activeSkillGap.gapSkills.length})` : `${tab} Priority`}
                 </button>
               ))}
             </div>
@@ -282,7 +318,7 @@ export function SkillGapAnalysis() {
           <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex items-center justify-between bg-slate-50/60">
             <div>
               <h3 className="text-base font-bold text-[#011940]">
-                Verified Competencies ({mockSkillGap.strongSkills.length})
+                Verified Competencies ({activeSkillGap.strongSkills.length})
               </h3>
               <p className="text-xs text-[#64748B] mt-0.5">
                 Confirmed via resume and coursework
@@ -295,7 +331,7 @@ export function SkillGapAnalysis() {
 
           {/* Verified Skills List with Dividers */}
           <div className="divide-y divide-[#E2E8F0]">
-            {mockSkillGap.strongSkills.map((item, index) => (
+            {activeSkillGap.strongSkills.map((item, index) => (
               <div key={index} className="p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold text-[#181818]">{item.name}</h4>

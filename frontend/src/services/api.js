@@ -705,9 +705,34 @@ export const api = {
 
   // Matching & AI Analysis
   matching: {
-    async getMatchReport(jobId = 'job_01', candidateId = 'usr_101') {
-      const live = await request(`/matches/report?job_id=${jobId}&candidate_id=${candidateId}`);
-      if (live) return live;
+    async getMatchReport(jobId = 'job_01', candidateId = null) {
+      const user = api.auth.getCurrentUser();
+      const resolvedCandidateId = candidateId || user?.id;
+      let url = `/matching/report/${jobId}`;
+      if (resolvedCandidateId) {
+        url = `/matches/report?job_id=${jobId}&candidate_id=${resolvedCandidateId}`;
+      }
+      const live = await request(url);
+      if (live) {
+        return {
+          jobId: live.job_id || jobId,
+          candidateId: live.candidate_id || resolvedCandidateId,
+          matchScore: live.overall_match_score,
+          overallMatchScore: live.overall_match_score,
+          breakdown: {
+            skillsMatch: live.skills_match,
+            experienceFit: live.experience_fit,
+            educationCgpa: live.academic_fit,
+            academicFit: live.academic_fit,
+            cultureAlignment: live.culture_fit,
+            cultureFit: live.culture_fit,
+          },
+          matchingKeywords: live.matching_keywords || [],
+          missingKeywords: live.missing_keywords || [],
+          aiAnalysis: live.ai_analysis || '',
+          isLatest: live.is_latest,
+        };
+      }
       await simulateDelay(350);
 
       const job = mockJobs.find((j) => j.id === jobId) || mockJobs[0];
@@ -777,7 +802,30 @@ export const api = {
       if (category === 'all') return mockInterviewQuestions;
       return mockInterviewQuestions.filter((q) => q.category.toLowerCase().includes(category.toLowerCase()));
     },
+
+    async recordAttempt({ questionId, studentAnswer, score, feedback }) {
+      const live = await request('/interviews/attempts', {
+        method: 'POST',
+        body: JSON.stringify({
+          question_id: questionId,
+          student_answer: studentAnswer,
+          score,
+          feedback,
+        }),
+      });
+      if (live) return live;
+      await simulateDelay(300);
+      return {
+        id: `att_${Date.now()}`,
+        question_id: questionId,
+        student_id: 'usr_101',
+        student_answer: studentAnswer,
+        score,
+        feedback,
+      };
+    },
   },
+
 
   // Placement analytics
   analytics: {

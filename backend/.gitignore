@@ -43,9 +43,10 @@ coverage.xml
 
 # Logging & DB artifacts
 *.log
+*.db
+*.sqlite*
 *.sqlite
 *.sqlite3
-*.db
 
 # OS / Editor specifics
 .DS_Store
