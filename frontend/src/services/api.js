@@ -464,10 +464,49 @@ export const api = {
     },
 
     async getRoadmap() {
-      const live = await request('/students/roadmap');
-      if (live) return live;
-      await simulateDelay(300);
+      try {
+        const live = await request('/student-progress/roadmap');
+        if (live && Array.isArray(live) && live.length > 0) {
+          return live.map((phase) => {
+            const topics = (phase.topics || []).map((t) => ({
+              id: t.id,
+              title: t.title,
+              completed: Boolean(t.is_completed ?? t.completed),
+            }));
+            const completedCount = topics.filter((t) => t.completed).length;
+            const progress =
+              phase.completion_percentage !== undefined
+                ? Math.round(phase.completion_percentage)
+                : topics.length > 0
+                ? Math.round((completedCount / topics.length) * 100)
+                : 0;
+            return {
+              id: phase.id,
+              phaseNumber: phase.phase_number ?? phase.phaseNumber ?? 1,
+              title: phase.title,
+              duration: phase.duration,
+              description: phase.description,
+              progress,
+              status: progress === 100 ? "Completed" : progress > 0 ? "In Progress" : "Upcoming",
+              topics,
+            };
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to fetch live roadmap from backend, falling back to mock:", err);
+      }
       return mockRoadmap;
+    },
+
+    async toggleTopicProgress(topicId, isCompleted) {
+      return await request(`/student-progress/roadmap/topics/${topicId}/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ is_completed: isCompleted }),
+      });
+    },
+
+    async getReadiness() {
+      return await request('/student-progress/readiness');
     },
   },
 

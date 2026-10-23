@@ -874,7 +874,7 @@ export function MatchResults() {
                   {studentProfile?.department || "Computer Science & Engineering"}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {studentProfile?.college || "Placera Engineering University"}
+                  {studentProfile?.college || "Hirenza Engineering University"}
                 </p>
               </div>
 
@@ -914,7 +914,7 @@ export function MatchResults() {
                 <span>Profile Compatibility Insights & Summary</span>
               </h3>
               <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-[#011940]/10 text-[#011940] font-bold">
-                Placera Placement Engine
+                Hirenza Placement Engine
               </span>
             </div>
 

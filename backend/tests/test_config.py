@@ -1,4 +1,4 @@
-"""Configuration and environment tests for Placera backend.
+"""Configuration and environment tests for Hirenza backend.
 
 Verifies:
 1. Loading configuration from backend/.env

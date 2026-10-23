@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   MapPin,
   CheckCircle2,
@@ -8,20 +8,51 @@ import {
   Award,
   ChevronDown,
   ChevronUp,
+  Loader2,
 } from "lucide-react";
+import { api } from "../services/api";
 import { mockRoadmap } from "../data/mockData";
 
 export function LearningRoadmap() {
   const [phases, setPhases] = useState(mockRoadmap);
   const [expandedPhase, setExpandedPhase] = useState("phase_1");
+  const [isLoading, setIsLoading] = useState(true);
 
-  const toggleTopic = (phaseId, topicId) => {
+  useEffect(() => {
+    let isMounted = true;
+    async function loadRoadmap() {
+      try {
+        setIsLoading(true);
+        const data = await api.students.getRoadmap();
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setPhases(data);
+          setExpandedPhase(data[0].id);
+        }
+      } catch (err) {
+        console.warn("Could not load backend roadmap, using fallback:", err);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    loadRoadmap();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const toggleTopic = async (phaseId, topicId) => {
+    const targetPhase = phases.find((p) => p.id === phaseId);
+    const targetTopic = targetPhase?.topics.find((t) => t.id === topicId);
+    if (!targetTopic) return;
+    const nextCompleted = !targetTopic.completed;
+
+    // Optimistic UI update
     setPhases((prevPhases) =>
       prevPhases.map((phase) => {
         if (phase.id !== phaseId) return phase;
 
         const updatedTopics = phase.topics.map((t) =>
-          t.id === topicId ? { ...t, completed: !t.completed } : t
+          t.id === topicId ? { ...t, completed: nextCompleted } : t
         );
 
         const completedCount = updatedTopics.filter((t) => t.completed).length;
@@ -35,14 +66,41 @@ export function LearningRoadmap() {
         };
       })
     );
+
+    // Persist to backend if topic has valid UUID and user is logged in
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(topicId);
+    if (isUuid && api.auth.isAuthenticated()) {
+      try {
+        await api.students.toggleTopicProgress(topicId, nextCompleted);
+      } catch (err) {
+        console.warn("Failed to persist topic progress to backend, reverting:", err);
+        // Rollback
+        setPhases((prevPhases) =>
+          prevPhases.map((phase) => {
+            if (phase.id !== phaseId) return phase;
+            const revertedTopics = phase.topics.map((t) =>
+              t.id === topicId ? { ...t, completed: !nextCompleted } : t
+            );
+            const compCount = revertedTopics.filter((t) => t.completed).length;
+            const revProgress = Math.round((compCount / revertedTopics.length) * 100);
+            return {
+              ...phase,
+              topics: revertedTopics,
+              progress: revProgress,
+              status: revProgress === 100 ? "Completed" : revProgress > 0 ? "In Progress" : "Upcoming",
+            };
+          })
+        );
+      }
+    }
   };
 
-  const totalTopics = phases.reduce((acc, p) => acc + p.topics.length, 0);
+  const totalTopics = phases.reduce((acc, p) => acc + (p.topics ? p.topics.length : 0), 0);
   const completedTopics = phases.reduce(
-    (acc, p) => acc + p.topics.filter((t) => t.completed).length,
+    (acc, p) => acc + (p.topics ? p.topics.filter((t) => t.completed).length : 0),
     0
   );
-  const overallRoadmapProgress = Math.round((completedTopics / totalTopics) * 100);
+  const overallRoadmapProgress = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
 
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-12">
@@ -74,9 +132,15 @@ export function LearningRoadmap() {
       </div>
 
       {/* Timeline Phases */}
-      <div className="space-y-4">
-        {phases.map((phase) => {
-          const isExpanded = expandedPhase === phase.id;
+      {isLoading ? (
+        <div className="p-12 text-center bg-white rounded-3xl border border-[#E2E8F0] shadow-sm flex flex-col items-center justify-center gap-3">
+          <Loader2 className="w-8 h-8 text-[#011940] animate-spin" />
+          <p className="text-sm text-[#64748B]">Loading your personalized learning roadmap...</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {phases.map((phase) => {
+            const isExpanded = expandedPhase === phase.id;
 
           return (
             <div
@@ -169,7 +233,8 @@ export function LearningRoadmap() {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

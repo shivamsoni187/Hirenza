@@ -19,7 +19,8 @@ import { mockJobs, mockSkillGap } from "../data/mockData";
 import Button from "../components/Button";
 
 export function StudentDashboard() {
-  const student = api.auth.getCurrentUser() || {};
+  const cachedUser = api.auth.getCurrentUser() || {};
+  const [profile, setProfile] = useState(cachedUser);
   const [jobs, setJobs] = useState(mockJobs.slice(0, 3));
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [applyingJobId, setApplyingJobId] = useState(null);
@@ -29,9 +30,10 @@ export function StudentDashboard() {
     let isMounted = true;
     async function loadData() {
       try {
-        const [liveJobs, myApps] = await Promise.all([
+        const [liveJobs, myApps, liveProfile] = await Promise.all([
           api.jobs.getAll(),
           api.applications.getMyApplications(),
+          api.students.getProfile(),
         ]);
         if (isMounted) {
           if (Array.isArray(liveJobs) && liveJobs.length > 0) {
@@ -39,6 +41,16 @@ export function StudentDashboard() {
           }
           if (Array.isArray(myApps)) {
             setAppliedJobIds(new Set(myApps.map((a) => a.job_id)));
+          }
+          if (liveProfile) {
+            setProfile((prev) => ({
+              ...prev,
+              ...liveProfile,
+              name: liveProfile.name || prev.name,
+              targetRole: liveProfile.targetRole || prev.targetRole,
+              readinessScore: liveProfile.readinessScore ?? prev.readinessScore,
+              department: liveProfile.department || prev.department,
+            }));
           }
         }
       } catch (err) {
@@ -84,10 +96,10 @@ export function StudentDashboard() {
               <span>Campus Placement Season 2026</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-              Welcome back, {student.name}
+              Welcome back, {profile.name || "Student"}
             </h1>
             <p className="text-sm text-slate-300 mt-1 max-w-xl">
-              Targeting: <span className="text-[#FBB72E] font-semibold">{student.targetRole}</span> • {student.department}
+              Targeting: <span className="text-[#FBB72E] font-semibold">{profile.targetRole || "Engineering"}</span> • {profile.department || "Computer Science"}
             </p>
           </div>
 
@@ -96,7 +108,7 @@ export function StudentDashboard() {
               <div className="w-16 h-16 rounded-full border-4 border-[#FBB72E] flex items-center justify-center bg-[#011940]">
                 <div className="text-center">
                   <span className="text-lg font-black text-[#FBB72E]">
-                    {student.readinessScore}%
+                    {profile.readinessScore ?? 88}%
                   </span>
                 </div>
               </div>
@@ -128,7 +140,7 @@ export function StudentDashboard() {
             Resume Intelligence
           </h3>
           <p className="text-xs text-[#64748B] mt-1">
-            Last parsed: {student.resumeFileName} (ATS Score 92/100)
+            Last parsed: {profile.resumeFileName || "Active Profile Resume"} (ATS Score 92/100)
           </p>
         </Link>
 
