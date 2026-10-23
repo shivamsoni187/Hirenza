@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   Target,
@@ -42,35 +42,51 @@ export function MatchResults() {
 
   const [copied, setCopied] = useState(false);
 
+  const [reloadTrigger, setReloadTrigger] = useState(0);
+  const [reportReloadTrigger, setReportReloadTrigger] = useState(0);
+
   const currentUser = api.auth.getCurrentUser();
   const currentRole = api.auth.getRole() || "student";
 
   // 1. Fetch current student's real job drives and profile
-  const fetchDrivesAndProfile = useCallback(async () => {
+  useEffect(() => {
+    let isMounted = true;
+    async function loadDrives() {
+      try {
+        const [jobsData, profileData] = await Promise.all([
+          api.jobs.getAll({}, { throwOnError: true }),
+          api.students.getProfile().catch(() => null),
+        ]);
+
+        if (isMounted) {
+          const validJobs = Array.isArray(jobsData) ? jobsData : [];
+          setJobs(validJobs);
+          if (profileData) {
+            setStudentProfile(profileData);
+          }
+          setJobsError(null);
+          setLoadingJobs(false);
+        }
+      } catch (err) {
+        if (isMounted) {
+          console.error("Failed to load real job drives:", err);
+          setJobsError(err?.message || "Failed to load campus placement drives. Please try again.");
+          setLoadingJobs(false);
+        }
+      }
+    }
+
+    loadDrives();
+    return () => {
+      isMounted = false;
+    };
+  }, [reloadTrigger]);
+
+  const handleRetryJobs = () => {
     setLoadingJobs(true);
     setJobsError(null);
-    try {
-      const [jobsData, profileData] = await Promise.all([
-        api.jobs.getAll({}, { throwOnError: true }),
-        api.students.getProfile().catch(() => null),
-      ]);
-
-      const validJobs = Array.isArray(jobsData) ? jobsData : [];
-      setJobs(validJobs);
-      if (profileData) {
-        setStudentProfile(profileData);
-      }
-    } catch (err) {
-      console.error("Failed to load real job drives:", err);
-      setJobsError(err?.message || "Failed to load campus placement drives. Please try again.");
-    } finally {
-      setLoadingJobs(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchDrivesAndProfile();
-  }, [fetchDrivesAndProfile]);
+    setReloadTrigger((prev) => prev + 1);
+  };
 
   // Determine current active job from real drives list
   const currentJob = useMemo(() => {
@@ -90,39 +106,56 @@ export function MatchResults() {
   }, [currentJob, requestedJobId, setSearchParams]);
 
   // 2. Fetch real match report for the selected job drive
-  const fetchReport = useCallback(async (jobId) => {
-    if (!jobId) return;
-    setLoadingReport(true);
-    setReportError(null);
-    try {
-      const data = await api.matching.getMatchReport(jobId, { throwOnError: true });
-      setReport(data);
-    } catch (err) {
-      console.error("Failed to load match report for job", jobId, err);
-      const msg = err?.message || "Failed to calculate match compatibility report.";
-      const lower = msg.toLowerCase();
-      const isMissingResume =
-        lower.includes("no resume") ||
-        lower.includes("active resume") ||
-        lower.includes("upload a resume");
-      setReportError({
-        message: msg,
-        isMissingResume,
-      });
-      setReport(null);
-    } finally {
-      setLoadingReport(false);
-    }
-  }, []);
-
   useEffect(() => {
-    if (currentJob?.id) {
-      fetchReport(currentJob.id);
+    if (!currentJob?.id) {
+      return;
     }
-  }, [currentJob?.id, fetchReport]);
+    let isMounted = true;
+
+    async function loadReport() {
+      try {
+        const data = await api.matching.getMatchReport(currentJob.id, { throwOnError: true });
+        if (isMounted) {
+          setReport(data);
+          setReportError(null);
+          setLoadingReport(false);
+        }
+      } catch (err) {
+        if (isMounted) {
+          console.error("Failed to load match report for job", currentJob.id, err);
+          const msg = err?.message || "Failed to calculate match compatibility report.";
+          const lower = msg.toLowerCase();
+          const isMissingResume =
+            lower.includes("no resume") ||
+            lower.includes("active resume") ||
+            lower.includes("upload a resume");
+          setReportError({
+            message: msg,
+            isMissingResume,
+          });
+          setReport(null);
+          setLoadingReport(false);
+        }
+      }
+    }
+
+    loadReport();
+    return () => {
+      isMounted = false;
+    };
+  }, [currentJob?.id, reportReloadTrigger]);
 
   const handleJobChange = (newJobId) => {
+    setLoadingReport(true);
+    setReport(null);
+    setReportError(null);
     setSearchParams({ job: newJobId });
+  };
+
+  const handleRetryReport = () => {
+    setLoadingReport(true);
+    setReportError(null);
+    setReportReloadTrigger((prev) => prev + 1);
   };
 
   const handleShareReport = () => {
@@ -416,7 +449,7 @@ export function MatchResults() {
             <h3 className="text-base font-bold text-[#011940]">Unable to Load Job Drives</h3>
             <p className="text-xs text-[#64748B] leading-relaxed">{jobsError}</p>
           </div>
-          <Button variant="primary" size="sm" onClick={fetchDrivesAndProfile}>
+          <Button variant="primary" size="sm" onClick={handleRetryJobs}>
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Retry Loading
           </Button>
         </div>
@@ -504,7 +537,7 @@ export function MatchResults() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => fetchReport(currentJob.id)}
+            onClick={handleRetryReport}
           >
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Try Again
           </Button>
