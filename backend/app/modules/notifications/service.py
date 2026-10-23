@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.notifications.models import Notification
 
-logger = logging.getLogger("placera.notifications")
+logger = logging.getLogger("hirenza.notifications")
 
 
 class NotificationService:

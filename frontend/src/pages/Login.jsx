@@ -128,9 +128,9 @@ export function Login() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2.5 mb-6 group">
           <div className="w-10 h-10 rounded-xl bg-[#FBB72E] p-1.5 shadow-md shadow-[#FBB72E]/25 group-hover:scale-105 transition-transform flex items-center justify-center">
-            <img src="/logo.svg" alt="Placera" className="w-full h-full object-contain" />
+            <img src="/logo.svg" alt="Hirenza" className="w-full h-full object-contain" />
           </div>
-          <span className="text-2xl font-bold tracking-tight text-[#011940]">Placera</span>
+          <span className="text-2xl font-bold tracking-tight text-[#011940]">Hirenza</span>
         </Link>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[#011940]">Welcome back</h2>
         <p className="mt-2 text-sm text-[#64748B]">Sign in to your campus placement portal</p>

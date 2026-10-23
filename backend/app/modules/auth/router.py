@@ -76,7 +76,7 @@ def google_auth(
     payload: GoogleAuthRequest,
     db: Session = Depends(get_db),
 ) -> Token:
-    """Authenticates with verified Google identity and returns Placera access token."""
+    """Authenticates with verified Google identity and returns Hirenza access token."""
     user, token = AuthService.authenticate_or_register_google(db, payload)
     return Token(
         access_token=token,

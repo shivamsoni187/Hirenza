@@ -226,7 +226,7 @@ export function CandidateRankings() {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `Placera_Shortlist_${activeJob ? (activeJob.title || "Drive").replace(/\s+/g, "_") : "All_Drives"}.csv`
+      `Hirenza_Shortlist_${activeJob ? (activeJob.title || "Drive").replace(/\s+/g, "_") : "All_Drives"}.csv`
     );
     document.body.appendChild(link);
     link.click();

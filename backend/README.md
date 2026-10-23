@@ -1,6 +1,6 @@
-# Placera Backend API
+# Hirenza Backend API
 
-FastAPI backend application for **Placera** — an AI-powered placement preparation, semantic resume evaluation, and campus recruitment management platform.
+FastAPI backend application for **Hirenza** — an AI-Powered Campus Placement & Career Intelligence Platform (*From Skills to Opportunities*).
 
 ---
 

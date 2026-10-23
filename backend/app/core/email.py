@@ -1,4 +1,4 @@
-"""Transactional email service for Placera Backend.
+"""Transactional email service for Hirenza Backend.
 
 Handles SMTP-based password reset and notification delivery with graceful
 unconfigured detection and security safeguards.
@@ -12,7 +12,7 @@ from typing import Tuple
 
 from app.core.config import settings
 
-logger = logging.getLogger("placera.email")
+logger = logging.getLogger("hirenza.email")
 
 
 def is_smtp_configured() -> bool:
@@ -49,13 +49,13 @@ def send_password_reset_email(to_email: str, reset_link: str) -> Tuple[bool, str
         return False, "SMTP email delivery service is not configured on this server."
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Placera — Reset Your Account Password"
-    msg["From"] = settings.SMTP_FROM_EMAIL
+    msg["Subject"] = "Hirenza — Reset Your Account Password"
+    msg["From"] = f"Hirenza Campus Placement <{settings.SMTP_FROM_EMAIL}>"
     msg["To"] = to_email
 
     text_content = f"""Hello,
 
-We received a request to reset the password for your Placera campus placement account ({to_email}).
+We received a request to reset the password for your Hirenza campus placement account ({to_email}).
 
 To choose a new password, visit the link below:
 {reset_link}
@@ -64,7 +64,7 @@ This link is single-use and will expire in {settings.RESET_TOKEN_EXPIRE_MINUTES}
 If you did not make this request, you can safely ignore this email; your existing password will remain unchanged.
 
 Best regards,
-Placera Placement & Career Cell
+Hirenza Placement & Career Cell
 """
 
     html_content = f"""<!DOCTYPE html>
@@ -143,8 +143,8 @@ Placera Placement & Career Cell
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo-badge">P</div>
-      <h1>Placera Placement Portal</h1>
+      <div class="logo-badge">H</div>
+      <h1>Hirenza Placement Portal</h1>
     </div>
     <div class="content">
       <p style="font-size: 16px; font-weight: 700; color: #011940; margin-top: 0;">Password Reset Request</p>
@@ -162,7 +162,7 @@ Placera Placement & Career Cell
       </p>
     </div>
     <div class="footer">
-      &copy; Placera &bull; AI-Powered Campus Placement & Skill Assessment Platform
+      &copy; Hirenza &bull; AI-Powered Campus Placement & Career Intelligence Platform
     </div>
   </div>
 </body>

@@ -1,4 +1,4 @@
-"""Tests for Placera Backend health checks, database readiness probes, and base endpoints."""
+"""Tests for Hirenza Backend health checks, database readiness probes, and base endpoints."""
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -12,7 +12,7 @@ def test_api_v1_health(client: TestClient):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
-    assert data["message"] == "Placera API is running"
+    assert data["message"] == "Hirenza API is running"
     assert "version" in data
     assert "service" in data
 
@@ -71,7 +71,7 @@ def test_root_endpoint(client: TestClient):
     response = client.get("/")
     assert response.status_code == 200
     data = response.json()
-    assert "Welcome to Placera Backend API" in data["message"]
+    assert "Welcome to Hirenza Backend API" in data["message"]
     assert "docs_url" in data
     assert "ready_url" in data
 

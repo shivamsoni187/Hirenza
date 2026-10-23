@@ -15,10 +15,56 @@ const API_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env && i
 // Helper for standardized async simulation
 const simulateDelay = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export function getAuthToken() {
+  if (typeof localStorage === 'undefined') return null;
+  return (
+    localStorage.getItem('hirenza_auth_token') ||
+    localStorage.getItem('placera_auth_token') ||
+    localStorage.getItem('sb_auth_token')
+  );
+}
+
+export function setAuthSession(token, user) {
+  const userRole = normalizeRole(user.role);
+  localStorage.setItem('hirenza_auth_token', token);
+  localStorage.setItem('hirenza_user_role', userRole);
+  localStorage.setItem('hirenza_user', JSON.stringify(user));
+
+  // Backwards compatibility
+  localStorage.setItem('placera_auth_token', token);
+  localStorage.setItem('placera_user_role', userRole);
+  localStorage.setItem('placera_user', JSON.stringify(user));
+  localStorage.setItem('sb_auth_token', token);
+  localStorage.setItem('sb_user_role', userRole);
+  localStorage.setItem('sb_user', JSON.stringify(user));
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('hirenza_auth_change'));
+    window.dispatchEvent(new Event('placera_auth_change'));
+  }
+}
+
+export function clearAuthSession() {
+  localStorage.removeItem('hirenza_auth_token');
+  localStorage.removeItem('hirenza_user_role');
+  localStorage.removeItem('hirenza_user');
+  localStorage.removeItem('placera_auth_token');
+  localStorage.removeItem('placera_user_role');
+  localStorage.removeItem('placera_user');
+  localStorage.removeItem('sb_auth_token');
+  localStorage.removeItem('sb_user_role');
+  localStorage.removeItem('sb_user');
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('hirenza_auth_change'));
+    window.dispatchEvent(new Event('placera_auth_change'));
+  }
+}
+
 // Generic fetch wrapper with fallback to mock data
 async function request(endpoint, options = {}) {
   try {
-    const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+    const token = getAuthToken();
     const headers = {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -110,19 +156,8 @@ export const api = {
       const data = await res.json();
       const token = data.access_token;
       const user = data.user;
-      const userRole = normalizeRole(user.role);
 
-      localStorage.setItem('placera_auth_token', token);
-      localStorage.setItem('placera_user_role', userRole);
-      localStorage.setItem('placera_user', JSON.stringify(user));
-      // Backwards compatibility
-      localStorage.setItem('sb_auth_token', token);
-      localStorage.setItem('sb_user_role', userRole);
-      localStorage.setItem('sb_user', JSON.stringify(user));
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('placera_auth_change'));
-      }
+      setAuthSession(token, user);
       return { token, user };
     },
 
@@ -165,24 +200,13 @@ export const api = {
       const data = await res.json();
       const token = data.access_token;
       const user = data.user;
-      const userRole = normalizeRole(user.role);
 
-      localStorage.setItem('placera_auth_token', token);
-      localStorage.setItem('placera_user_role', userRole);
-      localStorage.setItem('placera_user', JSON.stringify(user));
-      // Backwards compatibility
-      localStorage.setItem('sb_auth_token', token);
-      localStorage.setItem('sb_user_role', userRole);
-      localStorage.setItem('sb_user', JSON.stringify(user));
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('placera_auth_change'));
-      }
+      setAuthSession(token, user);
       return { token, user };
     },
 
     async fetchMe() {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       if (!token) return null;
 
       try {
@@ -200,6 +224,8 @@ export const api = {
         }
         const user = await res.json();
         const userRole = normalizeRole(user.role);
+        localStorage.setItem('hirenza_user', JSON.stringify(user));
+        localStorage.setItem('hirenza_user_role', userRole);
         localStorage.setItem('placera_user', JSON.stringify(user));
         localStorage.setItem('placera_user_role', userRole);
         localStorage.setItem('sb_user', JSON.stringify(user));
@@ -241,18 +267,8 @@ export const api = {
       const data = await res.json();
       const token = data.access_token;
       const user = data.user;
-      const userRole = normalizeRole(user.role);
 
-      localStorage.setItem('placera_auth_token', token);
-      localStorage.setItem('placera_user_role', userRole);
-      localStorage.setItem('placera_user', JSON.stringify(user));
-      localStorage.setItem('sb_auth_token', token);
-      localStorage.setItem('sb_user_role', userRole);
-      localStorage.setItem('sb_user', JSON.stringify(user));
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('placera_auth_change'));
-      }
+      setAuthSession(token, user);
       return { token, user };
     },
 
@@ -338,8 +354,7 @@ export const api = {
     },
 
     isAuthenticated() {
-      const token = localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
-      return Boolean(token);
+      return Boolean(getAuthToken());
     },
 
     getCurrentUser() {
@@ -347,7 +362,10 @@ export const api = {
         return null;
       }
       const role = this.getRole();
-      const stored = localStorage.getItem('placera_user') || localStorage.getItem('sb_user');
+      const stored =
+        localStorage.getItem('hirenza_user') ||
+        localStorage.getItem('placera_user') ||
+        localStorage.getItem('sb_user');
       if (stored) {
         try {
           const parsed = JSON.parse(stored);
@@ -364,20 +382,16 @@ export const api = {
     },
 
     getRole() {
-      const raw = localStorage.getItem('placera_user_role') || localStorage.getItem('sb_user_role') || 'student';
+      const raw =
+        localStorage.getItem('hirenza_user_role') ||
+        localStorage.getItem('placera_user_role') ||
+        localStorage.getItem('sb_user_role') ||
+        'student';
       return normalizeRole(raw);
     },
 
     logout() {
-      localStorage.removeItem('placera_auth_token');
-      localStorage.removeItem('placera_user_role');
-      localStorage.removeItem('placera_user');
-      localStorage.removeItem('sb_auth_token');
-      localStorage.removeItem('sb_user_role');
-      localStorage.removeItem('sb_user');
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('placera_auth_change'));
-      }
+      clearAuthSession();
     },
   },
 
@@ -391,7 +405,7 @@ export const api = {
     },
 
     async uploadResume(file) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const formData = new FormData();
       formData.append('file', file);
 
@@ -505,7 +519,7 @@ export const api = {
     },
 
     async create(newJob) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const payload = {
         title: (newJob.title || '').trim(),
         company: (newJob.company || '').trim(),
@@ -559,7 +573,7 @@ export const api = {
     },
 
     async updateStatus(jobId, nextStatus) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE_URL}/jobs/${jobId}/status`, {
         method: 'PATCH',
         headers: {
@@ -593,7 +607,7 @@ export const api = {
     },
 
     async extractJd(file) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const formData = new FormData();
       formData.append('file', file);
 
@@ -615,7 +629,7 @@ export const api = {
   // Student application submission & review
   applications: {
     async apply(jobId, resumeId = null) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE_URL}/applications/apply`, {
         method: 'POST',
         headers: {
@@ -671,7 +685,7 @@ export const api = {
     },
 
     async updateStatus(applicationId, newStatus, officerNotes = null) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE_URL}/applications/${applicationId}/status`, {
         method: 'PATCH',
         headers: {
@@ -886,7 +900,7 @@ export const api = {
   // Notifications service (real database-backed)
   notifications: {
     async list({ skip = 0, limit = 20, unreadOnly = false } = {}) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       if (!token) {
         return { items: [], total: 0, unread_count: 0 };
       }
@@ -903,7 +917,7 @@ export const api = {
     },
 
     async getUnreadCount() {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       if (!token) {
         return { unread_count: 0 };
       }
@@ -920,7 +934,7 @@ export const api = {
     },
 
     async markAsRead(notificationId) {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       if (!token) throw new Error('Unauthenticated');
       const res = await fetch(`${API_BASE_URL}/notifications/${notificationId}/read`, {
         method: 'PATCH',
@@ -936,7 +950,7 @@ export const api = {
     },
 
     async markAllAsRead() {
-      const token = localStorage.getItem('placera_auth_token') || localStorage.getItem('sb_auth_token');
+      const token = getAuthToken();
       if (!token) throw new Error('Unauthenticated');
       const res = await fetch(`${API_BASE_URL}/notifications/read-all`, {
         method: 'PATCH',

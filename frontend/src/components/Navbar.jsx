@@ -104,11 +104,13 @@ export function Navbar({ currentRole }) {
       }
     }, 30000);
 
+    window.addEventListener("hirenza_auth_change", handleAuthChange);
     window.addEventListener("placera_auth_change", handleAuthChange);
     window.addEventListener("storage", handleAuthChange);
 
     return () => {
       clearInterval(interval);
+      window.removeEventListener("hirenza_auth_change", handleAuthChange);
       window.removeEventListener("placera_auth_change", handleAuthChange);
       window.removeEventListener("storage", handleAuthChange);
     };
@@ -186,11 +188,11 @@ export function Navbar({ currentRole }) {
           <div className="flex items-center shrink-0 lg:flex-1">
             <Link to={isAuthenticated ? dashboardRoute : "/"} className="flex items-center gap-3 group">
               <div className="w-10 h-10 rounded-xl bg-[#FBB72E] p-1.5 shadow-md shadow-[#FBB72E]/25 group-hover:scale-105 transition-transform flex items-center justify-center">
-                <img src="/logo.svg" alt="Placera" className="w-full h-full object-contain" />
+                <img src="/logo.svg" alt="Hirenza" className="w-full h-full object-contain" />
               </div>
               <div className="flex flex-col">
                 <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
-                  Placera
+                  Hirenza
                 </span>
               </div>
             </Link>

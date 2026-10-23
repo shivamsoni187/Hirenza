@@ -1,4 +1,4 @@
-"""Placera FastAPI Main Application."""
+"""Hirenza FastAPI Main Application."""
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +15,7 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
-    description="Placera AI Placement & Skill Assessment Backend API",
+    description="Hirenza AI-Powered Campus Placement & Career Intelligence Platform Backend API",
     version="1.0.0",
 )
 
@@ -57,7 +57,7 @@ def root_redoc():
 def root():
     """Root entry point providing interactive documentation and readiness links."""
     return {
-        "message": "Welcome to Placera Backend API",
+        "message": "Welcome to Hirenza Backend API",
         "docs_url": f"{settings.API_V1_STR}/docs",
         "health_url": f"{settings.API_V1_STR}/health",
         "ready_url": f"{settings.API_V1_STR}/ready",

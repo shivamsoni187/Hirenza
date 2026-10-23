@@ -1,17 +1,17 @@
-# Placera — AI-Powered Campus Placement & Skill Matching Platform
+# Hirenza — AI-Powered Campus Placement & Career Intelligence Platform
 
-Placera bridges the gap between student competencies, recruiter specifications, and university placement cell operations through deep semantic resume parsing, automated skill gap diagnostics, and algorithmic candidate ranking.
+Hirenza (*From Skills to Opportunities*) bridges the gap between student competencies, recruiter specifications, and university placement cell operations through deep semantic resume parsing, automated skill gap diagnostics, and algorithmic candidate ranking.
 
 ---
 
 ## 🗂️ Project Architecture
 
 ```text
-Placera/
+Hirenza/
 │
 ├── frontend/                       # React 19 + Vite + Tailwind CSS
 │   ├── public/
-│   │   └── logo.svg                # Placera brand vector icon
+│   │   └── logo.svg                # Hirenza brand vector icon
 │   │
 │   ├── src/
 │   │   ├── assets/                 # Brand assets & photos
@@ -132,4 +132,4 @@ To test without registering:
 - **Student Demo**: `aarav.sharma@placera.edu` / `password123`
 - **Placement Officer Demo**: `priya.nair@placera.edu` / `admin2026`
 *(Buttons on `/login` and the Navbar allow switching roles in one click).*
-# Placera
+# Hirenza

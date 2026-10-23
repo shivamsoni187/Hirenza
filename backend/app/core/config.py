@@ -9,7 +9,7 @@ ENV_FILE_PATH = BACKEND_DIR / ".env"
 class Settings(BaseSettings):
     """Application settings and configuration management via environment variables."""
 
-    PROJECT_NAME: str = "Placera API"
+    PROJECT_NAME: str = "Hirenza API"
     API_V1_STR: str = "/api/v1"
     APP_ENV: str = "development"
     DEBUG: bool = True

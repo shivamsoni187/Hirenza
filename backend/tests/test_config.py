@@ -27,7 +27,7 @@ class TestBackendConfig(unittest.TestCase):
     def test_settings_loaded_from_env(self):
         """Verify settings are correctly loaded and typed."""
         self.assertIsNotNone(settings)
-        self.assertEqual(settings.PROJECT_NAME, "Placera API")
+        self.assertEqual(settings.PROJECT_NAME, "Hirenza API")
         self.assertEqual(settings.API_V1_STR, "/api/v1")
         self.assertEqual(settings.APP_ENV, "development")
         self.assertIs(settings.DEBUG, True)

@@ -6,7 +6,7 @@ import Button from "./Button";
 export function ProtectedRoute({ requiredRole, children }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const token = localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
+  const token = localStorage.getItem("hirenza_auth_token") || localStorage.getItem("placera_auth_token") || localStorage.getItem("sb_auth_token");
   const userRole = normalizeRole(api.auth.getRole());
   const targetRequiredRole = requiredRole ? normalizeRole(requiredRole) : null;
 

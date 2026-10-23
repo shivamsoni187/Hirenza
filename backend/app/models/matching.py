@@ -1,4 +1,4 @@
-"""Compatibility re-exports for canonical Placera domain models.
+"""Compatibility re-exports for canonical Hirenza domain models.
 
 Imports the authoritative SQLAlchemy 2.0 models from domain modules
 to maintain backward compatibility without duplicate table registrations.

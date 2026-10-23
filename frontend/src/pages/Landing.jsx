@@ -80,9 +80,9 @@ export function Landing() {
           {/* Top Announcement Tag */}
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00102b] border border-[#0f2d5c] text-xs text-slate-200 mb-10 sm:mb-12 shadow-inner hover:border-[#FBB72E]/40 transition-colors">
             <span className="flex h-2 w-2 rounded-full bg-[#FBB72E] animate-pulse" />
-            <span className="font-semibold text-white">Placera 2.0</span>
+            <span className="font-semibold text-white">Hirenza</span>
             <span className="text-slate-500">•</span>
-            <span>Next-Gen Campus Placement Engine</span>
+            <span>From Skills to Opportunities</span>
             <ChevronRight className="w-3.5 h-3.5 text-[#FBB72E]" />
           </div>
 
@@ -97,7 +97,7 @@ export function Landing() {
 
           {/* Subhead */}
           <p className="text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto mb-12 sm:mb-14 leading-relaxed font-normal">
-            An intelligent campus placement matrix empowering students with AI resume parsing & skill gap diagnostics, while providing placement cells with automated candidate rankings.
+            AI-Powered Campus Placement &amp; Career Intelligence Platform. Empowering students with AI resume parsing &amp; skill gap diagnostics, while providing placement cells with automated candidate rankings.
           </p>
 
           {/* Action Buttons */}
@@ -245,7 +245,7 @@ export function Landing() {
                 Automate Shortlisting & Placement Analytics
               </h2>
               <p className="text-sm text-slate-300 mb-6 leading-relaxed">
-                Save 120+ hours per hiring season. Placera automates candidate ranking, tracks eligibility rules, generates batch statistics, and provides verified shortlists directly to corporate recruiters.
+                Save 120+ hours per hiring season. Hirenza automates candidate ranking, tracks eligibility rules, generates batch statistics, and provides verified shortlists directly to corporate recruiters.
               </p>
               <div className="space-y-3 mb-8">
                 <div className="flex items-center gap-3 text-sm text-slate-200">
@@ -318,10 +318,10 @@ export function Landing() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-md bg-[#FBB72E] p-1 flex items-center justify-center">
-              <img src="/logo.svg" alt="Placera Logo" className="w-full h-full object-contain" />
+              <img src="/logo.svg" alt="Hirenza Logo" className="w-full h-full object-contain" />
             </div>
-            <span className="text-sm font-bold text-white">Placera</span>
-            <span className="text-slate-400">• Next-Gen Placement Matrix</span>
+            <span className="text-sm font-bold text-white">Hirenza</span>
+            <span className="text-slate-400">• From Skills to Opportunities</span>
           </div>
           <div className="flex items-center gap-6">
             <button
@@ -341,7 +341,7 @@ export function Landing() {
             <Link to="/login" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Sign In</Link>
             <Link to="/register" className="text-slate-300 hover:text-[#FBB72E] transition-colors">Register</Link>
           </div>
-          <p>© 2026 Placera Inc. All rights reserved.</p>
+          <p>© 2026 Hirenza Inc. All rights reserved.</p>
         </div>
       </footer>
     </div>

@@ -26,7 +26,7 @@ from app.modules.auth.schemas import (
 )
 from app.modules.users.models import PlacementOfficerProfile, StudentProfile, User
 
-logger = logging.getLogger("placera.auth")
+logger = logging.getLogger("hirenza.auth")
 
 ADMISSION_NUMBER_REGEX = re.compile(r"^[0-9]{4}[A-Z]{4}[0-9]{3}$")
 
@@ -471,7 +471,7 @@ class AuthService:
             if user.google_id and user.google_id != google_sub:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="This Placera account is linked to a different Google account.",
+                    detail="This Hirenza account is linked to a different Google account.",
                 )
 
             # Link Google identity

@@ -1,10 +1,10 @@
-"""SQLAlchemy 2.0 DeclarativeBase for Placera database models."""
+"""SQLAlchemy 2.0 DeclarativeBase for Hirenza database models."""
 
 from sqlalchemy.orm import DeclarativeBase
 
 
 class Base(DeclarativeBase):
-    """Declarative base class for all Placera ORM entities."""
+    """Declarative base class for all Hirenza ORM entities."""
     pass
 
 
