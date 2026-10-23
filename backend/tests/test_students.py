@@ -209,6 +209,136 @@ class TestStudentSkillGap(unittest.TestCase):
         self.assertIn("match_percentage", data)
         self.assertIn("gap_skills", data)
 
+    def test_skill_gap_unauthenticated_returns_401(self):
+        """Verify unauthenticated request to /skill-gap returns HTTP 401 and creates no demo records."""
+        initial_user_count = self.db.query(User).count()
+        initial_resume_count = self.db.query(Resume).count()
+
+        response = self.client.get("/api/v1/students/skill-gap")
+        self.assertEqual(response.status_code, 401)
+
+        # Confirm no demo records were inserted
+        self.assertEqual(self.db.query(User).count(), initial_user_count)
+        self.assertEqual(self.db.query(Resume).count(), initial_resume_count)
+        demo_user = self.db.query(User).filter(User.email == "aarav.sharma@placera.edu").first()
+        self.assertIsNone(demo_user)
+
+    def test_skill_gap_missing_active_resume_returns_404(self):
+        """Verify authenticated student without an active resume receives 404 with no demo records created."""
+        user = User(
+            id=uuid.uuid4(),
+            email=f"noresume_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="pw",
+            role="student",
+            is_active=True,
+        )
+        self.db.add(user)
+        self.db.commit()
+
+        profile = StudentProfile(
+            user_id=user.id,
+            full_name="No Resume Student",
+            college="Placera University",
+            department="Computer Science & Engineering",
+            graduation_year=2026,
+            cgpa=Decimal("8.50"),
+            target_role="Software Engineer",
+            active_resume_id=None,
+        )
+        self.db.add(profile)
+        self.db.commit()
+
+        job = self._create_job(
+            title="Software Engineer",
+            skills=["Python", "FastAPI"],
+        )
+
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+
+        initial_resume_count = self.db.query(Resume).count()
+
+        response = self.client.get(
+            f"/api/v1/students/skill-gap?target={job.id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 404)
+        data = response.json()
+        self.assertIn("No active resume found", data.get("detail", ""))
+
+        # Verify no demo resume was auto-created during the request
+        self.assertEqual(self.db.query(Resume).count(), initial_resume_count)
+        demo_resume = self.db.query(Resume).filter(Resume.file_name == "Aarav_Sharma_Resume_2026.pdf").first()
+        self.assertIsNone(demo_resume)
+
+    def test_skill_gap_uses_active_resume_when_multiple_exist(self):
+        """Verify skill-gap explicitly evaluates against active_resume_id when multiple resumes exist."""
+        user = User(
+            id=uuid.uuid4(),
+            email=f"multires_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="pw",
+            role="student",
+            is_active=True,
+        )
+        self.db.add(user)
+        self.db.commit()
+
+        # Resume 1: Active resume with Python and FastAPI
+        resume_active = Resume(
+            id=uuid.uuid4(),
+            student_id=user.id,
+            file_name="active_resume.pdf",
+            storage_key=f"resumes/{uuid.uuid4()}.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+            parse_status="PARSED",
+            extracted_skills=["Python", "FastAPI"],
+        )
+        self.db.add(resume_active)
+
+        # Resume 2: Newer resume but not marked active, has different skills
+        resume_newer = Resume(
+            id=uuid.uuid4(),
+            student_id=user.id,
+            file_name="newer_unselected.pdf",
+            storage_key=f"resumes/{uuid.uuid4()}.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+            parse_status="PARSED",
+            extracted_skills=["Ruby", "Rails"],
+        )
+        self.db.add(resume_newer)
+        self.db.commit()
+
+        profile = StudentProfile(
+            user_id=user.id,
+            full_name="Multi Resume Student",
+            college="Placera University",
+            department="Computer Science & Engineering",
+            graduation_year=2026,
+            active_resume_id=resume_active.id,
+        )
+        self.db.add(profile)
+        self.db.commit()
+
+        job = self._create_job(
+            title="Python Developer",
+            skills=["Python", "FastAPI", "PostgreSQL"],
+        )
+
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+
+        response = self.client.get(
+            f"/api/v1/students/skill-gap?target={job.id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        gap_names = [g["name"] for g in data["gap_skills"]]
+        self.assertNotIn("Python", gap_names)
+        self.assertNotIn("FastAPI", gap_names)
+        self.assertIn("PostgreSQL", gap_names)
+
 
 if __name__ == "__main__":
     unittest.main()
+

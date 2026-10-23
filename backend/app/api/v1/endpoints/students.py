@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_optional_current_student
 from app.db.session import get_db
+from app.modules.auth.dependencies import require_student
 from app.modules.jobs.models import JobDrive
 from app.modules.resumes.models import Resume
 from app.modules.student_progress.schemas import RoadmapPhaseRead
@@ -52,37 +53,13 @@ def get_current_student_profile(
 @router.get("/skill-gap")
 def get_skill_gap(
     target: Optional[str] = Query(None, description="Job ID (UUID) or target role name"),
-    student: Optional[StudentProfile] = Depends(get_optional_current_student),
+    current_user: User = Depends(require_student),
     db: Session = Depends(get_db),
 ):
-    """Dynamic skill-gap analysis comparing student's active resume with target JobDrive."""
-    if not student:
-        student = db.query(StudentProfile).first()
-        if not student:
-            demo_user = User(
-                id=uuid.uuid4(),
-                email="aarav.sharma@placera.edu",
-                hashed_password="hashed_pw_demo",
-                role="student",
-                is_active=True,
-            )
-            db.add(demo_user)
-            db.commit()
-            db.refresh(demo_user)
-
-            student = StudentProfile(
-                user_id=demo_user.id,
-                full_name="Aarav Sharma",
-                college="Placera University",
-                department="Computer Science & Engineering",
-                graduation_year=2026,
-                cgpa=8.92,
-                target_role="Full Stack AI Engineer",
-                readiness_score=88,
-            )
-            db.add(student)
-            db.commit()
-            db.refresh(student)
+    """Dynamic skill-gap analysis comparing authenticated student's active resume with target JobDrive."""
+    student = db.execute(
+        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+    ).scalar_one_or_none()
 
     # Resolve target JobDrive
     job = None
@@ -104,7 +81,7 @@ def get_skill_gap(
                 detail=f"Target job drive not found for identifier: {target}",
             )
     else:
-        if student.target_role:
+        if student and student.target_role:
             job = db.execute(
                 select(JobDrive).where(JobDrive.title.ilike(f"%{student.target_role}%"))
             ).scalars().first()
@@ -117,29 +94,28 @@ def get_skill_gap(
             detail="No job requisitions available for skill gap evaluation.",
         )
 
-    # Resolve latest parsed resume
-    resume = db.execute(
-        select(Resume)
-        .where(Resume.student_id == student.user_id)
-        .order_by(Resume.created_at.desc())
-    ).scalars().first()
+    # Resolve active or latest parsed resume for the authenticated student
+    resume = None
+    if student and student.active_resume_id:
+        resume = db.execute(
+            select(Resume).where(
+                Resume.id == student.active_resume_id,
+                Resume.student_id == current_user.id,
+            )
+        ).scalar_one_or_none()
 
     if not resume:
-        # Check if any resume exists across DB or create default sample resume
-        resume = Resume(
-            id=uuid.uuid4(),
-            student_id=student.user_id,
-            file_name="Aarav_Sharma_Resume_2026.pdf",
-            storage_key=f"resumes/{uuid.uuid4()}.pdf",
-            file_size_bytes=2048,
-            mime_type="application/pdf",
-            parse_status="PARSED",
-            extracted_skills=["React", "FastAPI", "Python", "PostgreSQL", "Git"],
-            detected_cgpa=student.cgpa,
+        resume = db.execute(
+            select(Resume)
+            .where(Resume.student_id == current_user.id)
+            .order_by(Resume.created_at.desc())
+        ).scalars().first()
+
+    if not resume:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active resume found for student. Please upload a resume before running skill gap analysis.",
         )
-        db.add(resume)
-        db.commit()
-        db.refresh(resume)
 
     resume_skills_lower = {
         re.sub(r"\s+", " ", s.strip()).lower()
