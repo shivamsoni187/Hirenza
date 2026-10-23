@@ -283,7 +283,7 @@ export function GoogleAuthButton({
             </div>
 
             <p className="text-xs text-[#475569] leading-relaxed">
-              Your Google identity has been verified. To complete your student profile on Placera, enter your official college admission number.
+              Your Google identity has been verified. To complete your student profile on Hirenza, enter your official college admission number.
             </p>
 
             {admError && (
@@ -374,7 +374,7 @@ export function GoogleAuthButton({
 
             <div className="text-xs text-[#475569] space-y-3 leading-relaxed">
               <p>
-                The Placera backend <code>/api/v1/auth/google</code> endpoint and token verification logic are fully implemented and tested.
+                The Hirenza backend <code>/api/v1/auth/google</code> endpoint and token verification logic are fully implemented and tested.
               </p>
 
               <div>

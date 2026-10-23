@@ -232,7 +232,7 @@ export function MatchResults() {
         type: "Bonus / Secondary Competency",
         priority: "Medium",
         importance: "Event-driven microservice triggers and scalable cloud task execution without server management.",
-        action: "Review AWS Serverless Microservices lab on Placera study schedule.",
+        action: "Review AWS Serverless Microservices lab on Hirenza study schedule.",
         roadmapTarget: "/student/roadmap",
       },
       {
@@ -609,7 +609,7 @@ export function MatchResults() {
               <Sparkles className="w-4 h-4 text-[#FBB72E]" /> AI EVALUATOR SUMMARY
             </span>
             <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#011940] text-slate-300 border border-[#0f2d5c]">
-              Simulated Analysis • Placera Demo Model
+              Simulated Analysis • Hirenza Demo Model
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
@@ -773,7 +773,7 @@ export function MatchResults() {
             <span>Profile Compatibility Insights & Summary</span>
           </h3>
           <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-[#011940]/10 text-[#011940] font-bold">
-            Demo Analysis • Placera Placement Vault
+            Demo Analysis • Hirenza Placement Vault
           </span>
         </div>
 

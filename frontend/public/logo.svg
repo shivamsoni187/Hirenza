@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <linearGradient id="placeraNavy" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="hirenzaNavy" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#011940" />
       <stop offset="100%" stop-color="#072658" />
     </linearGradient>
@@ -10,7 +10,7 @@
   </defs>
 
   <!-- Background rounded pill -->
-  <rect x="8" y="8" width="84" height="84" rx="22" fill="url(#placeraNavy)" filter="url(#shadow)" />
+  <rect x="8" y="8" width="84" height="84" rx="22" fill="url(#hirenzaNavy)" filter="url(#shadow)" />
 
   <!-- Bridge Arch Structure in Golden Yellow -->
   <path d="M26 64 C 26 44, 40 38, 50 38 C 60 38, 74 44, 74 64" stroke="#FBB72E" stroke-width="5" stroke-linecap="round" fill="none" />
@@ -23,7 +23,7 @@
   <line x1="50" y1="38" x2="50" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
   <line x1="62" y1="46" x2="62" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
 
-  <!-- Placera Star / Spark at Bridge Apex in Golden Yellow -->
+  <!-- Hirenza Star / Spark at Bridge Apex in Golden Yellow -->
   <circle cx="50" cy="28" r="5" fill="#FBB72E" />
   <path d="M50 20 L51.5 25.5 L57 27 L51.5 28.5 L50 34 L48.5 28.5 L43 27 L48.5 25.5 Z" fill="#FBB72E" />
   

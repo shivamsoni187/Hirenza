@@ -1,6 +1,6 @@
-# Placera Frontend
+# Hirenza Frontend
 
-The client-side interface for **Placera** — an AI-powered campus placement and skill matching platform. Built with **React 19**, **Vite**, and **Tailwind CSS**.
+The client-side interface for **Hirenza** — an AI-Powered Campus Placement & Career Intelligence Platform (*From Skills to Opportunities*). Built with **React 19**, **Vite**, and **Tailwind CSS**.
 
 ## Features
 
@@ -15,7 +15,7 @@ The client-side interface for **Placera** — an AI-powered campus placement and
 ```
 frontend/
 ├── public/
-│   └── logo.svg                 # Placera vector brandmark
+│   └── logo.svg                 # Hirenza vector brandmark
 │
 ├── src/
 │   ├── assets/                  # Static media, icons, and illustrations

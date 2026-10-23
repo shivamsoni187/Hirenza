@@ -64,10 +64,12 @@ export function App() {
       setCurrentRole(active);
     };
 
+    window.addEventListener('hirenza_auth_change', syncAuth);
     window.addEventListener('placera_auth_change', syncAuth);
     window.addEventListener('storage', syncAuth);
 
     return () => {
+      window.removeEventListener('hirenza_auth_change', syncAuth);
       window.removeEventListener('placera_auth_change', syncAuth);
       window.removeEventListener('storage', syncAuth);
     };

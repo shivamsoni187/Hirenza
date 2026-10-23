@@ -50,7 +50,8 @@
   background: #94A3B8;
 }
 
-/* Placera Reusable Design Tokens & Utilities */
+/* Hirenza Reusable Design Tokens & Utilities */
+.card-hirenza,
 .card-placera {
   background-color: #FFFFFF;
   border: 1px solid #E2E8F0;
@@ -58,6 +59,7 @@
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
 }
 
+.card-hirenza:hover,
 .card-placera:hover {
   border-color: #CBD5E1;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);

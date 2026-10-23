@@ -71,7 +71,7 @@ def get_skill_gap(
             student = StudentProfile(
                 user_id=demo_user.id,
                 full_name="Aarav Sharma",
-                college="Placera University",
+                college="Hirenza University",
                 department="Computer Science & Engineering",
                 graduation_year=2026,
                 cgpa=8.92,

@@ -38,7 +38,7 @@ def health_check():
     """Basic health check endpoint to verify backend service status (liveness probe)."""
     return {
         "status": "healthy",
-        "message": "Placera API is running",
+        "message": "Hirenza API is running",
         "service": settings.PROJECT_NAME,
         "version": "1.0.0",
         "environment": settings.APP_ENV,

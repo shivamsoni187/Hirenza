@@ -1,4 +1,4 @@
-"""Security utilities for Placera Backend.
+"""Security utilities for Hirenza Backend.
 
 Handles:
 - Salted password hashing and verification using bcrypt (OWASP compliant)

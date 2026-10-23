@@ -370,7 +370,7 @@ export function InterviewPrep() {
               </div>
             </div>
 
-            {/* Practical Metric Tiles matching Placera standard */}
+            {/* Practical Metric Tiles matching Hirenza standard */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full sm:w-auto shrink-0">
               <div className="bg-white border border-[#E2E8F0] rounded-lg px-2.5 sm:px-4 py-2 sm:py-2.5 text-center shadow-2xs">
                 <span className="text-xs text-[#64748B] block font-medium">Available</span>
@@ -506,7 +506,7 @@ export function InterviewPrep() {
         </div>
       )}
 
-      {/* Unified Question List Container matching Placera lists */}
+      {/* Unified Question List Container matching Hirenza lists */}
       <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
         {/* Container Header */}
         <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
