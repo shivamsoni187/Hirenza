@@ -311,3 +311,184 @@ def test_officer_cannot_access_readiness_returns_403(
     headers = {"Authorization": f"Bearer {officer_user['token']}"}
     res = client.get("/api/v1/student-progress/readiness", headers=headers)
     assert res.status_code == 403
+
+
+def test_unauthenticated_readiness_returns_401(client: TestClient):
+    """Verifies that unauthenticated readiness access returns HTTP 401."""
+    res = client.get("/api/v1/student-progress/readiness")
+    assert res.status_code == 401
+
+
+def test_two_students_isolated_topic_progress(
+    client: TestClient, db_session, student_user
+):
+    """Verifies that progress of Student A is completely isolated and never visible to Student B."""
+    seed_roadmap(db_session)
+    topic = db_session.query(RoadmapTopic).first()
+    assert topic is not None
+
+    # Provision Student B
+    user_b = User(
+        id=uuid.uuid4(),
+        email=f"progress_student_b_{uuid.uuid4().hex[:8]}@placera.edu",
+        hashed_password="hashed_pw_student",
+        role="student",
+        is_active=True,
+    )
+    db_session.add(user_b)
+    db_session.flush()
+
+    profile_b = StudentProfile(
+        id=uuid.uuid4(),
+        user_id=user_b.id,
+        full_name="Student B Isolation Tester",
+        college="Placera University",
+        department="Information Technology",
+        graduation_year=2026,
+        cgpa=Decimal("9.00"),
+        readiness_score=0,
+    )
+    db_session.add(profile_b)
+    db_session.commit()
+
+    token_b = create_access_token({"sub": str(user_b.id), "role": "student"})
+
+    # Student A toggles topic to complete
+    client.post(
+        f"/api/v1/student-progress/roadmap/topics/{topic.id}/toggle",
+        headers={"Authorization": f"Bearer {student_user['token']}"},
+        json={"is_completed": True},
+    )
+
+    # Student B views roadmap -> topic must NOT be completed for Student B
+    res_b = client.get(
+        "/api/v1/student-progress/roadmap",
+        headers={"Authorization": f"Bearer {token_b}"},
+    )
+    assert res_b.status_code == 200
+    phases_b = res_b.json()
+    target_topic_b = next(
+        t for p in phases_b for t in p["topics"] if t["id"] == str(topic.id)
+    )
+    assert target_topic_b["is_completed"] is False
+    assert target_topic_b["completed_at"] is None
+
+    # Student B readiness -> completed_topics_count must be 0
+    readiness_b = client.get(
+        "/api/v1/student-progress/readiness",
+        headers={"Authorization": f"Bearer {token_b}"},
+    )
+    assert readiness_b.status_code == 200
+    assert readiness_b.json()["completed_topics_count"] == 0
+
+    # Student A readiness -> completed_topics_count must be 1
+    readiness_a = client.get(
+        "/api/v1/student-progress/readiness",
+        headers={"Authorization": f"Bearer {student_user['token']}"},
+    )
+    assert readiness_a.status_code == 200
+    assert readiness_a.json()["completed_topics_count"] == 1
+
+
+def test_toggle_topic_malformed_uuid_returns_422(
+    client: TestClient, student_user
+):
+    """Verifies that submitting a non-UUID string in topic path parameter returns HTTP 422."""
+    headers = {"Authorization": f"Bearer {student_user['token']}"}
+    res = client.post(
+        "/api/v1/student-progress/roadmap/topics/not-a-valid-uuid/toggle",
+        headers=headers,
+        json={"is_completed": True},
+    )
+    assert res.status_code == 422
+
+
+def test_toggle_topic_invalid_payload_returns_422(
+    client: TestClient, db_session, student_user
+):
+    """Verifies that submitting non-boolean is_completed payload returns HTTP 422."""
+    seed_roadmap(db_session)
+    topic = db_session.query(RoadmapTopic).first()
+    assert topic is not None
+
+    headers = {"Authorization": f"Bearer {student_user['token']}"}
+    res = client.post(
+        f"/api/v1/student-progress/roadmap/topics/{topic.id}/toggle",
+        headers=headers,
+        json={"is_completed": "not_a_boolean"},
+    )
+    assert res.status_code == 422
+
+
+def test_readiness_score_with_missing_resume_and_cgpa(
+    client: TestClient, db_session
+):
+    """Verifies readiness calculation when student has no uploaded resume and no CGPA."""
+    seed_roadmap(db_session)
+
+    user = User(
+        id=uuid.uuid4(),
+        email=f"blank_student_{uuid.uuid4().hex[:8]}@placera.edu",
+        hashed_password="hashed_pw_student",
+        role="student",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    profile = StudentProfile(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        full_name="Blank Student Profile",
+        college="Placera University",
+        department="Civil Engineering",
+        graduation_year=2027,
+        cgpa=None,
+        active_resume_id=None,
+        readiness_score=0,
+    )
+    db_session.add(profile)
+    db_session.commit()
+
+    token = create_access_token({"sub": str(user.id), "role": "student"})
+    res = client.get(
+        "/api/v1/student-progress/readiness",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ats_score"] is None
+    assert data["cgpa"] is None
+    assert data["completed_topics_count"] == 0
+    assert data["total_topics_count"] == 12
+    assert data["readiness_score"] == 0
+
+
+def test_repeated_topic_toggle_idempotency_single_record(
+    client: TestClient, db_session, student_user
+):
+    """Verifies that toggling the same topic multiple times updates the existing record rather than duplicating."""
+    seed_roadmap(db_session)
+    topic = db_session.query(RoadmapTopic).first()
+    assert topic is not None
+
+    headers = {"Authorization": f"Bearer {student_user['token']}"}
+
+    # Toggle True three times
+    for _ in range(3):
+        res = client.post(
+            f"/api/v1/student-progress/roadmap/topics/{topic.id}/toggle",
+            headers=headers,
+            json={"is_completed": True},
+        )
+        assert res.status_code == 200
+
+    count = (
+        db_session.query(StudentTopicProgress)
+        .filter(
+            StudentTopicProgress.student_id == student_user["user"].id,
+            StudentTopicProgress.topic_id == topic.id,
+        )
+        .count()
+    )
+    assert count == 1, f"Expected 1 record, found {count}"
