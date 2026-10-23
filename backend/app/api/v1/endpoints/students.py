@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +11,8 @@ from app.api.deps import get_optional_current_student
 from app.db.session import get_db
 from app.modules.jobs.models import JobDrive
 from app.modules.resumes.models import Resume
+from app.modules.student_progress.schemas import RoadmapPhaseRead
+from app.modules.student_progress.service import StudentProgressService
 from app.modules.users.models import StudentProfile, User
 
 router = APIRouter()
@@ -191,10 +193,11 @@ def get_skill_gap(
     }
 
 
-@router.get("/roadmap")
-def get_learning_roadmap():
-    return {
-        "phases_count": 4,
-        "active_phase": "Phase 1: Containerization & Microservices",
-        "estimated_completion_weeks": 8,
-    }
+@router.get("/roadmap", response_model=List[RoadmapPhaseRead])
+def get_learning_roadmap(
+    student: Optional[StudentProfile] = Depends(get_optional_current_student),
+    db: Session = Depends(get_db),
+) -> List[RoadmapPhaseRead]:
+    """Retrieve full curriculum learning roadmap with optional student completion tracking."""
+    student_id = student.user_id if student else None
+    return StudentProgressService.get_roadmap(db, student_id=student_id)

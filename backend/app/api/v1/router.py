@@ -72,10 +72,11 @@ def database_readiness(db: Session = Depends(get_db)):
 # Real authentication router
 api_router.include_router(auth_module_router, prefix="/auth", tags=["Authentication"])
 
-# Real domain modules (Resumes, Job Drives, Applications, Notifications)
+# Real domain modules (Resumes, Job Drives, Applications, Notifications, Student Progress)
 api_router.include_router(resumes_module_router)
 api_router.include_router(jobs_module_router)
 api_router.include_router(applications_module_router)
+api_router.include_router(student_progress_module_router)
 api_router.include_router(notifications_module_router, prefix="/notifications", tags=["Notifications"])
 
 # Matching and Interviews domain routers
