@@ -719,33 +719,38 @@ export const api = {
 
   // Matching & AI Analysis
   matching: {
-    async getMatchReport(jobId = 'job_01', candidateId = null) {
-      const user = api.auth.getCurrentUser();
-      const resolvedCandidateId = candidateId || user?.id;
-      let url = `/matching/report/${jobId}`;
-      if (resolvedCandidateId) {
-        url = `/matches/report?job_id=${jobId}&candidate_id=${resolvedCandidateId}`;
-      }
-      const live = await request(url);
+    async getMatchReport(jobId = 'job_01', candidateId = null, options = {}) {
+      const opts = (candidateId && typeof candidateId === 'object') ? candidateId : options;
+      const url = `/matching/report/${jobId}`;
+      const live = await request(url, opts);
       if (live) {
         return {
+          id: live.id,
           jobId: live.job_id || jobId,
-          candidateId: live.candidate_id || resolvedCandidateId,
-          matchScore: live.overall_match_score,
-          overallMatchScore: live.overall_match_score,
+          candidateId: live.student_id || live.candidate_id,
+          candidateName: live.candidate_name,
+          resumeId: live.resume_id,
+          matchScore: Number(live.overall_match_score ?? 0),
+          overallMatchScore: Number(live.overall_match_score ?? 0),
           breakdown: {
-            skillsMatch: live.skills_match,
-            experienceFit: live.experience_fit,
-            educationCgpa: live.academic_fit,
-            academicFit: live.academic_fit,
-            cultureAlignment: live.culture_fit,
-            cultureFit: live.culture_fit,
+            skillsMatch: Number(live.skills_match ?? 0),
+            experienceFit: Number(live.experience_fit ?? 0),
+            educationCgpa: Number(live.academic_fit ?? 0),
+            academicFit: Number(live.academic_fit ?? 0),
+            cultureAlignment: Number(live.culture_fit ?? 0),
+            cultureFit: Number(live.culture_fit ?? 0),
           },
-          matchingKeywords: live.matching_keywords || [],
-          missingKeywords: live.missing_keywords || [],
+          matchingKeywords: Array.isArray(live.matching_keywords) ? live.matching_keywords : [],
+          missingKeywords: Array.isArray(live.missing_keywords) ? live.missing_keywords : [],
           aiAnalysis: live.ai_analysis || '',
+          evaluationVersion: live.evaluation_version || 1,
           isLatest: live.is_latest,
+          createdAt: live.created_at,
+          rawReport: live,
         };
+      }
+      if (opts.throwOnError) {
+        throw new Error('Failed to load match report');
       }
       await simulateDelay(350);
 
