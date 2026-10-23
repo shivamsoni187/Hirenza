@@ -10,7 +10,19 @@ import {
   mockMatchReport,
 } from '../data/mockData.js';
 
-const API_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'http://127.0.0.1:8000/api/v1';
+function resolveApiBaseUrl() {
+  const envUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || '';
+  if (!envUrl) {
+    return 'http://127.0.0.1:8000/api/v1';
+  }
+  let cleanUrl = envUrl.trim().replace(/\/+$/, '');
+  if (!cleanUrl.endsWith('/api/v1')) {
+    cleanUrl = `${cleanUrl}/api/v1`;
+  }
+  return cleanUrl;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 // Helper for standardized async simulation
 const simulateDelay = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));

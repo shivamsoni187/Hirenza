@@ -124,7 +124,9 @@ export function App() {
           <Route path="/roadmap" element={<Navigate to="/student/roadmap" replace />} />
           <Route path="/interview" element={<Navigate to="/student/interview-prep" replace />} />
           <Route path="/jobs" element={<Navigate to="/placement/jobs" replace />} />
+          <Route path="/drives" element={<Navigate to="/placement/jobs" replace />} />
           <Route path="/rankings" element={<Navigate to="/placement/rankings" replace />} />
+          <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
 
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFound />} />

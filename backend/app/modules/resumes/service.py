@@ -22,7 +22,19 @@ from app.modules.users.models import StudentProfile, User
 # Maximum allowable file size: 5 MB
 MAX_RESUME_FILE_SIZE = 5 * 1024 * 1024
 
-# Base private storage directory
+# Base private storage directory with serverless fallback
+def get_resume_storage_dir() -> Path:
+    """Returns local storage directory, falling back to /tmp in serverless execution."""
+    import os
+    if os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+        return Path("/tmp/storage/resumes")
+    try:
+        p = Path("storage/resumes")
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+    except OSError:
+        return Path("/tmp/storage/resumes")
+
 RESUME_STORAGE_DIR = Path("storage/resumes")
 
 # Comprehensive Placement Skills Taxonomy for keyword matching
@@ -253,11 +265,17 @@ class ResumeService:
         extension = "pdf" if mime_type == "application/pdf" else "docx"
 
         # 3. Store file safely in private storage directory
-        user_storage_dir = RESUME_STORAGE_DIR / str(current_user.id)
-        user_storage_dir.mkdir(parents=True, exist_ok=True)
+        storage_base = get_resume_storage_dir()
+        user_storage_dir = storage_base / str(current_user.id)
         storage_filename = f"{resume_id}.{extension}"
         storage_path = user_storage_dir / storage_filename
-        storage_path.write_bytes(file_bytes)
+        try:
+            user_storage_dir.mkdir(parents=True, exist_ok=True)
+            storage_path.write_bytes(file_bytes)
+        except OSError:
+            # Fallback for serverless containers with restricted nested directory access
+            tmp_dir = Path("/tmp")
+            (tmp_dir / storage_filename).write_bytes(file_bytes)
         storage_key = f"resumes/{current_user.id}/{storage_filename}"
 
         # 4. Extract text and parse metadata
