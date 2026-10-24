@@ -10,7 +10,19 @@ import {
   mockMatchReport,
 } from '../data/mockData.js';
 
-const API_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'http://127.0.0.1:8000/api/v1';
+function resolveApiBaseUrl() {
+  const envUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || '';
+  if (!envUrl) {
+    return 'http://127.0.0.1:8000/api/v1';
+  }
+  let cleanUrl = envUrl.trim().replace(/\/+$/, '');
+  if (!cleanUrl.endsWith('/api/v1')) {
+    cleanUrl = `${cleanUrl}/api/v1`;
+  }
+  return cleanUrl;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 // Helper for standardized async simulation
 const simulateDelay = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -456,6 +468,22 @@ export const api = {
       return await request('/resumes/my');
     },
 
+    async activateResume(resumeId) {
+      return await request(`/resumes/${resumeId}/activate`, {
+        method: 'POST',
+      });
+    },
+
+    async getResumeDownloadUrl(resumeId) {
+      return await request(`/resumes/${resumeId}/download`);
+    },
+
+    async deleteResume(resumeId) {
+      return await request(`/resumes/${resumeId}`, {
+        method: 'DELETE',
+      });
+    },
+
     async getSkillGap(roleTarget) {
       const live = await request(`/students/skill-gap?target=${encodeURIComponent(roleTarget || '')}`);
       if (live) return live;
@@ -557,12 +585,45 @@ export const api = {
       return mockJobs.find((j) => j.id === id) || mockJobs[0];
     },
 
+    async uploadLogo(file, oldPublicId = null) {
+      const token = getAuthToken();
+      const formData = new FormData();
+      formData.append('file', file);
+      const qs = oldPublicId ? `?old_public_id=${encodeURIComponent(oldPublicId)}` : '';
+
+      const res = await fetch(`${API_BASE_URL}/jobs/upload-logo${qs}`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to upload company logo.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      return await res.json();
+    },
+
     async create(newJob) {
       const token = getAuthToken();
       const payload = {
         title: (newJob.title || '').trim(),
         company: (newJob.company || '').trim(),
-        company_logo_url: newJob.logo || newJob.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+        company_logo_url: newJob.company_logo_url || newJob.logo || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+        company_logo_public_id: newJob.company_logo_public_id || newJob.logoPublicId || null,
         location: (newJob.location || 'Bengaluru, India').trim(),
         employment_type: newJob.type || newJob.employment_type || 'Full-Time',
         category: newJob.category || 'Software Development',
@@ -586,6 +647,61 @@ export const api = {
 
       if (!res.ok) {
         let errorMsg = 'Failed to create campus job drive.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.detail) {
+            errorMsg = typeof errData.detail === 'string'
+              ? errData.detail
+              : (errData.detail[0]?.msg || JSON.stringify(errData.detail));
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMsg);
+      }
+
+      const saved = await res.json();
+      return {
+        ...saved,
+        salary: saved.salary_range,
+        skillsRequired: saved.skills_required,
+        applicantsCount: saved.applicants_count,
+        minCgpa: saved.min_cgpa,
+        type: saved.employment_type,
+        logo: saved.company_logo_url,
+      };
+    },
+
+    async update(jobId, updatedJob) {
+      const token = getAuthToken();
+      const payload = {
+        title: updatedJob.title !== undefined ? updatedJob.title.trim() : undefined,
+        company: updatedJob.company !== undefined ? updatedJob.company.trim() : undefined,
+        company_logo_url: updatedJob.company_logo_url || updatedJob.logo,
+        company_logo_public_id: updatedJob.company_logo_public_id !== undefined ? updatedJob.company_logo_public_id : (updatedJob.logoPublicId !== undefined ? updatedJob.logoPublicId : undefined),
+        location: updatedJob.location !== undefined ? updatedJob.location.trim() : undefined,
+        employment_type: updatedJob.type || updatedJob.employment_type,
+        category: updatedJob.category,
+        salary_range: updatedJob.salary !== undefined ? updatedJob.salary.trim() : (updatedJob.salary_range !== undefined ? updatedJob.salary_range.trim() : undefined),
+        min_cgpa: updatedJob.minCgpa !== undefined ? (parseFloat(updatedJob.minCgpa) || 7.0) : (updatedJob.min_cgpa !== undefined ? (parseFloat(updatedJob.min_cgpa) || 7.0) : undefined),
+        deadline: updatedJob.deadline,
+        skills_required: Array.isArray(updatedJob.skillsRequired)
+          ? updatedJob.skillsRequired
+          : (updatedJob.skillsRequired ? updatedJob.skillsRequired.split(',').map((s) => s.trim()).filter(Boolean) : undefined),
+        description: updatedJob.description !== undefined ? updatedJob.description.trim() : undefined,
+      };
+
+      const res = await fetch(`${API_BASE_URL}/jobs/${jobId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to update campus job drive.';
         try {
           const errData = await res.json();
           if (errData && errData.detail) {

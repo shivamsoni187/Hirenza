@@ -65,6 +65,15 @@ class Resume(Base):
         nullable=False,
         index=True,
     )
+    cloudinary_public_id: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
+    cloudinary_url: Mapped[Optional[str]] = mapped_column(
+        String(512),
+        nullable=True,
+    )
     file_size_bytes: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,

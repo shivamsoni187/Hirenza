@@ -78,12 +78,21 @@ class MatchingService:
         ).scalar_one_or_none()
 
         # 3. Fetch Student's active or latest parsed resume
-        # Search for parsed resumes first, ordered by creation date desc
-        resume = db.execute(
-            select(Resume)
-            .where(Resume.student_id == student_id)
-            .order_by(Resume.created_at.desc())
-        ).scalars().first()
+        resume = None
+        if student_profile and student_profile.active_resume_id:
+            resume = db.execute(
+                select(Resume).where(
+                    Resume.id == student_profile.active_resume_id,
+                    Resume.student_id == student_id,
+                )
+            ).scalar_one_or_none()
+
+        if not resume:
+            resume = db.execute(
+                select(Resume)
+                .where(Resume.student_id == student_id)
+                .order_by(Resume.created_at.desc())
+            ).scalars().first()
 
         if not resume:
             raise HTTPException(

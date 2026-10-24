@@ -11,6 +11,7 @@ class JobDriveBase(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     company: str = Field(..., min_length=2, max_length=200)
     company_logo_url: Optional[str] = None
+    company_logo_public_id: Optional[str] = None
     location: str = Field(..., min_length=2, max_length=200)
     employment_type: str = "Full-Time"
     category: str = "Software Development"
@@ -40,6 +41,7 @@ class JobDriveUpdate(BaseModel):
     title: Optional[str] = None
     company: Optional[str] = None
     company_logo_url: Optional[str] = None
+    company_logo_public_id: Optional[str] = None
     location: Optional[str] = None
     employment_type: Optional[str] = None
     category: Optional[str] = None
@@ -60,3 +62,11 @@ class JDExtractResponse(BaseModel):
     suggested_company: Optional[str] = None
     suggested_skills: List[str] = []
     extracted_summary: Optional[str] = None
+
+
+class CompanyLogoUploadResponse(BaseModel):
+    url: str
+    public_id: str
+    bytes: int
+    format: str
+

@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     # Password Reset Token TTL
     RESET_TOKEN_EXPIRE_MINUTES: int = 60
 
+    # Cloudinary configuration
+    CLOUDINARY_CLOUD_NAME: Optional[str] = None
+    CLOUDINARY_API_KEY: Optional[str] = None
+    CLOUDINARY_API_SECRET: Optional[str] = None
+    CLOUDINARY_URL: Optional[str] = None
+
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=(str(ENV_FILE_PATH), ".env"),

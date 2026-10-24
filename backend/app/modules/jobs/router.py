@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user, require_placement_officer
 from app.modules.jobs.schemas import (
+    CompanyLogoUploadResponse,
     JDExtractResponse,
     JobDriveCreate,
     JobDriveRead,
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/jobs", tags=["Jobs & Drives"])
 @router.get("/status")
 def jobs_status():
     """Module health and readiness status probe."""
-    return {"module": "jobs", "status": "placeholder"}
+    return {"module": "jobs", "status": "active"}
 
 
 @router.post(
@@ -52,6 +53,7 @@ def create_job(
         title=job.title,
         company=job.company,
         company_logo_url=job.company_logo_url,
+        company_logo_public_id=job.company_logo_public_id,
         location=job.location,
         employment_type=job.employment_type,
         category=job.category,
@@ -64,6 +66,34 @@ def create_job(
         applicants_count=0,
         created_at=job.created_at,
         updated_at=job.updated_at,
+    )
+
+
+@router.post(
+    "/upload-logo",
+    response_model=CompanyLogoUploadResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Upload company logo to Cloudinary",
+    description="Validates image file up to 2MB (PNG, JPG, WebP, SVG), uploads to Cloudinary, and returns public URL.",
+)
+async def upload_company_logo(
+    file: UploadFile = File(...),
+    old_public_id: Optional[str] = Query(None, description="Previous Cloudinary public ID to clean up"),
+    current_user: User = Depends(require_placement_officer),
+) -> CompanyLogoUploadResponse:
+    """Uploads a company logo image to Cloudinary (officer-only)."""
+    content = await file.read()
+    result = JobService.validate_and_upload_company_logo(
+        file_bytes=content,
+        filename=file.filename or "logo.png",
+        officer_id=current_user.id,
+        old_public_id=old_public_id,
+    )
+    return CompanyLogoUploadResponse(
+        url=result["secure_url"],
+        public_id=result["public_id"],
+        bytes=result["bytes"],
+        format=result["format"],
     )
 
 
@@ -102,6 +132,7 @@ def list_jobs(
             title=job.title,
             company=job.company,
             company_logo_url=job.company_logo_url,
+            company_logo_public_id=job.company_logo_public_id,
             location=job.location,
             employment_type=job.employment_type,
             category=job.category,
@@ -139,6 +170,7 @@ def get_job(
         title=job.title,
         company=job.company,
         company_logo_url=job.company_logo_url,
+        company_logo_public_id=job.company_logo_public_id,
         location=job.location,
         employment_type=job.employment_type,
         category=job.category,
@@ -176,6 +208,7 @@ def update_job(
         title=job.title,
         company=job.company,
         company_logo_url=job.company_logo_url,
+        company_logo_public_id=job.company_logo_public_id,
         location=job.location,
         employment_type=job.employment_type,
         category=job.category,
@@ -213,6 +246,7 @@ def update_job_status(
         title=job.title,
         company=job.company,
         company_logo_url=job.company_logo_url,
+        company_logo_public_id=job.company_logo_public_id,
         location=job.location,
         employment_type=job.employment_type,
         category=job.category,

@@ -19,6 +19,8 @@ import {
   FileText,
   Trash2,
   RefreshCw,
+  Image as ImageIcon,
+  Edit2,
 } from "lucide-react";
 import Button from "../components/Button";
 import { api } from "../services/api";
@@ -34,6 +36,7 @@ export function JobManagement() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [editingJobId, setEditingJobId] = useState(null);
 
   // New Job Form State
   const initialJobForm = {
@@ -47,10 +50,17 @@ export function JobManagement() {
     minCgpa: "7.0",
     skillsRequired: "",
     description: "",
+    logoUrl: "",
+    logoPublicId: null,
   };
 
   const [newJob, setNewJob] = useState(initialJobForm);
   const [formErrors, setFormErrors] = useState({});
+
+  // Company Logo Upload State
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const logoInputRef = useRef(null);
 
   // Optional JD PDF Upload State
   const [selectedPdf, setSelectedPdf] = useState(null);
@@ -154,17 +164,89 @@ export function JobManagement() {
     }
   };
 
+  const handleLogoSelected = async (file) => {
+    setLogoError("");
+    if (!file) return;
+
+    const validTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/svg+xml"];
+    if (!validTypes.includes(file.type.toLowerCase())) {
+      setLogoError("Please upload a PNG, JPG, WebP, or SVG image.");
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setLogoError("Company logo must be less than 2MB.");
+      return;
+    }
+
+    setIsUploadingLogo(true);
+    try {
+      const res = await api.jobs.uploadLogo(file, newJob.logoPublicId);
+      setNewJob((prev) => ({
+        ...prev,
+        logoUrl: res.url,
+        logoPublicId: res.public_id,
+      }));
+    } catch (err) {
+      setLogoError(err.message || "Failed to upload company logo to Cloudinary.");
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
+
+  const handleRemoveLogo = () => {
+    setNewJob((prev) => ({
+      ...prev,
+      logoUrl: "",
+      logoPublicId: null,
+    }));
+    setLogoError("");
+    if (logoInputRef.current) logoInputRef.current.value = "";
+  };
+
+  const handleOpenEditModal = (job) => {
+    setEditingJobId(job.id);
+    setNewJob({
+      title: job.title || "",
+      company: job.company || "",
+      location: job.location || "Bengaluru, India",
+      salary: job.salary || job.salary_range || "",
+      type: job.type || job.employment_type || "Full-Time",
+      category: job.category || "Software Development",
+      deadline: job.deadline || "2026-12-15",
+      minCgpa: String(job.minCgpa ?? job.min_cgpa ?? "7.0"),
+      skillsRequired: Array.isArray(job.skillsRequired)
+        ? job.skillsRequired.join(", ")
+        : (job.skillsRequired || ""),
+      description: job.description || "",
+      logoUrl: job.company_logo_url || job.logo || "",
+      logoPublicId: job.company_logo_public_id || null,
+    });
+    setFormErrors({});
+    setSelectedPdf(null);
+    setPdfError("");
+    setPdfSuccess("");
+    setLogoError("");
+    setIsModalOpen(true);
+  };
+
   const resetModalState = () => {
     setIsModalOpen(false);
+    setEditingJobId(null);
     setNewJob(initialJobForm);
     setFormErrors({});
     setSelectedPdf(null);
     setPdfError("");
     setPdfSuccess("");
+    setLogoError("");
     setIsExtractingPdf(false);
     setIsDraggingPdf(false);
+    setIsUploadingLogo(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+    if (logoInputRef.current) {
+      logoInputRef.current.value = "";
     }
   };
 
@@ -222,19 +304,36 @@ export function JobManagement() {
     return Object.keys(errors).length === 0;
   };
 
-  const handleCreateJob = async (e) => {
+  const handleCreateOrUpdateJob = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
     setIsSubmitting(true);
 
     try {
-      const created = await api.jobs.create(newJob);
-      setJobs([created, ...jobs]);
-      resetModalState();
-      setSuccessMessage(`Campus drive for "${created.title}" at ${created.company} posted successfully!`);
+      if (editingJobId) {
+        const updated = await api.jobs.update(editingJobId, {
+          ...newJob,
+          company_logo_url: newJob.logoUrl || null,
+          company_logo_public_id: newJob.logoPublicId || null,
+        });
+        setJobs((prevJobs) =>
+          prevJobs.map((j) => (j.id === editingJobId ? { ...j, ...updated } : j))
+        );
+        resetModalState();
+        setSuccessMessage(`Campus drive for "${updated.title}" at ${updated.company} updated successfully!`);
+      } else {
+        const created = await api.jobs.create({
+          ...newJob,
+          company_logo_url: newJob.logoUrl || null,
+          company_logo_public_id: newJob.logoPublicId || null,
+        });
+        setJobs([created, ...jobs]);
+        resetModalState();
+        setSuccessMessage(`Campus drive for "${created.title}" at ${created.company} posted successfully!`);
+      }
       setTimeout(() => setSuccessMessage(""), 4500);
     } catch (err) {
-      setFormErrors({ submit: err.message || "Failed to create campus job drive." });
+      setFormErrors({ submit: err.message || "Failed to save campus job drive." });
     } finally {
       setIsSubmitting(false);
     }
@@ -604,6 +703,15 @@ export function JobManagement() {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
+                            onClick={() => handleOpenEditModal(job)}
+                            title="Edit drive details and company logo"
+                            className="text-xs px-2.5 py-1.5 rounded-xl font-semibold border border-[#E2E8F0] bg-white text-[#011940] hover:bg-slate-100 transition-all cursor-pointer flex items-center gap-1"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleToggleStatus(job.id)}
                             title={`Toggle drive to ${job.status === "Active" ? "Closed" : "Active"}`}
                             className={`text-xs px-2.5 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
@@ -710,6 +818,15 @@ export function JobManagement() {
                   <div className="flex gap-2">
                     <button
                       type="button"
+                      onClick={() => handleOpenEditModal(job)}
+                      title="Edit drive details and logo"
+                      className="text-xs px-2.5 py-1.5 rounded-xl font-semibold border border-[#E2E8F0] bg-white text-[#011940] hover:bg-slate-100 transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleToggleStatus(job.id)}
                       title={`Toggle drive to ${job.status === "Active" ? "Closed" : "Active"}`}
                       className={`text-xs px-2.5 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
@@ -733,7 +850,7 @@ export function JobManagement() {
         </div>
       )}
 
-      {/* Create New Job Drive Modal with Form Validation */}
+      {/* Create / Edit Job Drive Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#011940]/60 backdrop-blur-sm overflow-y-auto">
           <div className="w-full max-w-xl bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-[#181818] my-8 max-h-[90vh] overflow-y-auto">
@@ -741,9 +858,11 @@ export function JobManagement() {
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#011940]/10 text-[#011940] text-[10px] font-bold mb-1">
                   <Sparkles className="w-3 h-3 text-[#FBB72E]" />
-                  <span>New Drive Setup</span>
+                  <span>{editingJobId ? "Drive Configuration" : "New Drive Setup"}</span>
                 </div>
-                <h3 className="text-lg font-bold text-[#011940]">Create New Campus Job Drive</h3>
+                <h3 className="text-lg font-bold text-[#011940]">
+                  {editingJobId ? "Edit Campus Job Drive" : "Create New Campus Job Drive"}
+                </h3>
               </div>
               <button
                 type="button"
@@ -754,8 +873,91 @@ export function JobManagement() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateJob} className="space-y-4" noValidate>
-              {/* Optional JD PDF Upload Section (Demo) */}
+            <form onSubmit={handleCreateOrUpdateJob} className="space-y-4" noValidate>
+              {/* Company Logo Upload to Cloudinary */}
+              <div className="p-4 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[#011940] flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-[#011940]" />
+                    <span>Company Logo / Brand Asset (Cloudinary)</span>
+                  </label>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                    PNG, JPG, WebP, SVG &lt; 2MB
+                  </span>
+                </div>
+
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handleLogoSelected(e.target.files[0]);
+                    }
+                  }}
+                  className="hidden"
+                />
+
+                <div className="flex items-center gap-3 bg-white p-3 rounded-xl border border-[#E2E8F0]">
+                  <div className="w-12 h-12 rounded-xl border border-[#CBD5E1] bg-[#F5F7FB] flex items-center justify-center overflow-hidden shrink-0">
+                    {newJob.logoUrl ? (
+                      <img
+                        src={newJob.logoUrl}
+                        alt="Company Logo Preview"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="w-5 h-5 text-slate-400" />
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-[#181818] truncate">
+                      {newJob.logoUrl ? "Company Logo Uploaded" : "No custom logo (default icon will be used)"}
+                    </p>
+                    <p className="text-[10px] text-[#64748B]">
+                      Stored in Cloudinary CDN for optimized high-DPI display.
+                    </p>
+                    {logoError && (
+                      <p className="text-[11px] text-rose-600 mt-0.5 flex items-center gap-1 font-medium">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        {logoError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={isUploadingLogo}
+                      className="text-xs px-2.5 py-1.5 rounded-lg font-semibold bg-[#011940] text-white hover:bg-[#022868] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isUploadingLogo ? (
+                        <span className="flex items-center gap-1">
+                          <RefreshCw className="w-3 h-3 animate-spin" /> Uploading...
+                        </span>
+                      ) : newJob.logoUrl ? (
+                        "Replace Logo"
+                      ) : (
+                        "Upload Logo"
+                      )}
+                    </button>
+                    {newJob.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveLogo}
+                        title="Remove custom logo"
+                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional JD PDF Upload Section (Preserved) */}
               <div className="p-4 rounded-2xl bg-[#F5F7FB] border border-[#E2E8F0] space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-[#011940] flex items-center gap-1.5">
@@ -1101,11 +1303,11 @@ export function JobManagement() {
                   type="submit"
                   variant="primary"
                   size="sm"
-                  icon={isSubmitting ? RefreshCw : PlusCircle}
+                  icon={isSubmitting ? RefreshCw : editingJobId ? Edit2 : PlusCircle}
                   disabled={isSubmitting}
                   className={isSubmitting ? "opacity-75 cursor-not-allowed" : ""}
                 >
-                  {isSubmitting ? "Publishing..." : "Publish Campus Drive"}
+                  {isSubmitting ? "Saving..." : editingJobId ? "Save Drive Changes" : "Publish Campus Drive"}
                 </Button>
               </div>
             </form>

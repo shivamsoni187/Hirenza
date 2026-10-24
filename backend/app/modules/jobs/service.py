@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.modules.applications.models import Application
 from app.modules.jobs.models import JobDrive
 from app.modules.jobs.schemas import JobDriveCreate, JobDriveUpdate
+from app.core.cloudinary import CloudinaryService
 from app.modules.notifications.service import NotificationService
 from app.modules.resumes.service import PLACEMENT_SKILLS_TAXONOMY
 from app.modules.users.models import User
@@ -38,6 +39,7 @@ class JobService:
             title=payload.title.strip(),
             company=payload.company.strip(),
             company_logo_url=payload.company_logo_url,
+            company_logo_public_id=payload.company_logo_public_id,
             location=payload.location.strip(),
             employment_type=payload.employment_type.strip(),
             category=payload.category.strip(),
@@ -177,6 +179,13 @@ class JobService:
             )
 
         update_data = payload.model_dump(exclude_unset=True)
+        # Check if replacing company logo, and clean up previous Cloudinary asset
+        if "company_logo_public_id" in update_data:
+            old_pub_id = job.company_logo_public_id
+            new_pub_id = update_data["company_logo_public_id"]
+            if old_pub_id and old_pub_id != new_pub_id and CloudinaryService.is_configured():
+                CloudinaryService.delete_asset(old_pub_id, resource_type="image", delivery_type="upload")
+
         for key, value in update_data.items():
             if key == "skills_required" and isinstance(value, list):
                 # Clean skills list
@@ -188,6 +197,54 @@ class JobService:
         db.commit()
         db.refresh(job)
         return job
+
+    @staticmethod
+    def validate_and_upload_company_logo(
+        file_bytes: bytes,
+        filename: str,
+        officer_id: uuid.UUID,
+        old_public_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Validates company logo image bytes, MIME type, and size, then uploads to Cloudinary."""
+        if len(file_bytes) > 2 * 1024 * 1024:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Company logo must not exceed 2MB in file size.",
+            )
+
+        ext = filename.lower().split(".")[-1] if "." in filename else ""
+        if ext not in ["png", "jpg", "jpeg", "webp", "svg"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid image format. Supported formats: PNG, JPG, JPEG, WebP, SVG.",
+            )
+
+        is_valid = False
+        if ext == "png" and file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            is_valid = True
+        elif ext in ["jpg", "jpeg"] and file_bytes.startswith(b"\xff\xd8\xff"):
+            is_valid = True
+        elif ext == "webp" and b"WEBP" in file_bytes[:16]:
+            is_valid = True
+        elif ext == "svg" and b"<svg" in file_bytes[:512].lower():
+            is_valid = True
+
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File content does not match declared image format.",
+            )
+
+        res = CloudinaryService.upload_company_logo(
+            file_bytes=file_bytes,
+            filename=filename,
+            officer_id=officer_id,
+        )
+
+        if old_public_id and old_public_id != res.get("public_id"):
+            CloudinaryService.delete_asset(old_public_id, resource_type="image", delivery_type="upload")
+
+        return res
 
     @staticmethod
     def update_job_status(db: Session, job_id: uuid.UUID, new_status: str) -> JobDrive:
