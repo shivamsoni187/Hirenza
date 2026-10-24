@@ -25,6 +25,8 @@ from main import app
 
 
 class TestMatchingEngine(unittest.TestCase):
+    _student_count = 100
+
     @classmethod
     def setUpClass(cls):
         # Create an in-memory SQLite database with StaticPool for isolated testing
@@ -107,13 +109,16 @@ class TestMatchingEngine(unittest.TestCase):
         self.db.add(user)
         self.db.commit()
 
+        TestMatchingEngine._student_count += 1
+        adm_suffix = f"{TestMatchingEngine._student_count % 900 + 100:03d}"
+
         profile = StudentProfile(
             user_id=user.id,
             full_name="Aarav Sharma",
             college="Placera University",
             department="Computer Science & Engineering",
             graduation_year=2026,
-            admission_number=f"2024BTCS{str(uuid.uuid4().int)[:3]}",
+            admission_number=f"2024BTCS{adm_suffix}",
             cgpa=Decimal(str(cgpa)),
             target_role="Software Engineer",
             readiness_score=85,

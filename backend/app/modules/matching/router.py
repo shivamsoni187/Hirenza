@@ -1,18 +1,17 @@
 """Matching API router providing candidate-to-job fit reports and evaluations."""
 
 import uuid
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_current_user, require_student
+from app.modules.auth.dependencies import require_student
 from app.modules.matching.models import MatchReport
 from app.modules.matching.schemas import MatchReportRead
 from app.modules.matching.service import MatchingService
-from app.modules.users.models import User
+from app.modules.users.models import StudentProfile, User
 
 router = APIRouter(prefix="/matching", tags=["Matching"])
 
@@ -48,6 +47,11 @@ def get_latest_match_report(
     db: Session = Depends(get_db),
 ):
     """Retrieves the latest match report for the authenticated student and job drive, or calculates it."""
+    student_profile = db.execute(
+        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+    ).scalar_one_or_none()
+    active_resume_id = student_profile.active_resume_id if student_profile else None
+
     report = db.execute(
         select(MatchReport)
         .where(
@@ -57,6 +61,10 @@ def get_latest_match_report(
         )
         .order_by(MatchReport.created_at.desc())
     ).scalar_one_or_none()
+
+    # If the cached report was generated for a different resume, recalculate for active resume
+    if report and active_resume_id and report.resume_id != active_resume_id:
+        report = None
 
     if not report:
         report = MatchingService.calculate_match(

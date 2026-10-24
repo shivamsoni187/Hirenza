@@ -15,6 +15,8 @@ import pypdf
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.cloudinary import CloudinaryService
+from app.core.config import settings
 from app.modules.notifications.service import NotificationService
 from app.modules.resumes.models import Resume
 from app.modules.users.models import StudentProfile, User
@@ -264,19 +266,37 @@ class ResumeService:
         resume_id = uuid.uuid4()
         extension = "pdf" if mime_type == "application/pdf" else "docx"
 
-        # 3. Store file safely in private storage directory
+        # 3. Store file safely in Cloudinary (or local/tmp storage in tests when unconfigured)
+        cld_public_id = None
+        cld_url = None
         storage_base = get_resume_storage_dir()
         user_storage_dir = storage_base / str(current_user.id)
         storage_filename = f"{resume_id}.{extension}"
         storage_path = user_storage_dir / storage_filename
-        try:
-            user_storage_dir.mkdir(parents=True, exist_ok=True)
-            storage_path.write_bytes(file_bytes)
-        except OSError:
-            # Fallback for serverless containers with restricted nested directory access
-            tmp_dir = Path("/tmp")
-            (tmp_dir / storage_filename).write_bytes(file_bytes)
         storage_key = f"resumes/{current_user.id}/{storage_filename}"
+
+        if CloudinaryService.is_configured():
+            cld_res = CloudinaryService.upload_resume(
+                file_bytes=file_bytes,
+                filename=file_name,
+                student_id=current_user.id,
+                resume_id=resume_id,
+            )
+            cld_public_id = cld_res.get("public_id")
+            cld_url = cld_res.get("secure_url")
+            storage_key = cld_public_id or storage_key
+        else:
+            if settings.APP_ENV != "test":
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Cloudinary storage service is not configured on this server.",
+                )
+            try:
+                user_storage_dir.mkdir(parents=True, exist_ok=True)
+                storage_path.write_bytes(file_bytes)
+            except OSError:
+                tmp_dir = Path("/tmp")
+                (tmp_dir / storage_filename).write_bytes(file_bytes)
 
         # 4. Extract text and parse metadata
         raw_text = ""
@@ -304,6 +324,8 @@ class ResumeService:
             student_id=current_user.id,
             file_name=file_name[:255],
             storage_key=storage_key,
+            cloudinary_public_id=cld_public_id,
+            cloudinary_url=cld_url,
             file_size_bytes=len(file_bytes),
             mime_type=mime_type,
             sha256_checksum=checksum,
@@ -393,13 +415,19 @@ class ResumeService:
     def set_active_resume(db: Session, resume_id: uuid.UUID, current_user: User) -> Resume:
         """Sets an existing resume as the active resume for the authenticated student."""
         resume = db.execute(
-            select(Resume).where(Resume.id == resume_id, Resume.student_id == current_user.id)
+            select(Resume).where(Resume.id == resume_id)
         ).scalar_one_or_none()
 
         if not resume:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Resume not found or does not belong to the current student.",
+                detail="Resume not found.",
+            )
+
+        if resume.student_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to modify this resume.",
             )
 
         student_profile = db.execute(
@@ -418,3 +446,97 @@ class ResumeService:
         db.commit()
         db.refresh(resume)
         return resume
+
+    @staticmethod
+    def get_resume_download(db: Session, resume_id: uuid.UUID, current_user: User) -> Dict[str, Any]:
+        """Validates ownership and generates a signed Cloudinary URL or local file path."""
+        resume, _ = ResumeService.get_resume_by_id(db, resume_id, current_user)
+
+        if resume.cloudinary_public_id and CloudinaryService.is_configured():
+            signed_url = CloudinaryService.generate_signed_resume_url(
+                public_id=resume.cloudinary_public_id,
+                expires_in_seconds=300,
+            )
+            return {
+                "download_url": signed_url,
+                "file_name": resume.file_name,
+                "expires_in_seconds": 300,
+                "is_cloud": True,
+            }
+
+        # Fallback to local file or /tmp if available
+        storage_base = get_resume_storage_dir()
+        user_storage_dir = storage_base / str(resume.student_id)
+        extension = "pdf" if resume.mime_type == "application/pdf" else "docx"
+        storage_filename = f"{resume.id}.{extension}"
+        storage_path = user_storage_dir / storage_filename
+
+        if storage_path.exists():
+            return {
+                "local_path": str(storage_path),
+                "file_name": resume.file_name,
+                "mime_type": resume.mime_type,
+                "is_cloud": False,
+            }
+
+        tmp_path = Path("/tmp") / storage_filename
+        if tmp_path.exists():
+            return {
+                "local_path": str(tmp_path),
+                "file_name": resume.file_name,
+                "mime_type": resume.mime_type,
+                "is_cloud": False,
+            }
+
+        # If cloudinary_public_id exists but Cloudinary is not configured on server
+        if resume.cloudinary_public_id and not CloudinaryService.is_configured():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Cloudinary storage service is not configured on this server to generate signed download URLs.",
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resume source file could not be located in storage.",
+        )
+
+    @staticmethod
+    def delete_resume(db: Session, resume_id: uuid.UUID, current_user: User) -> bool:
+        """Deletes a student resume from DB and Cloudinary with strict ownership checks."""
+        resume = db.execute(
+            select(Resume).where(Resume.id == resume_id)
+        ).scalar_one_or_none()
+
+        if not resume:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Resume not found.",
+            )
+
+        if current_user.role != "placement_officer" and resume.student_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access forbidden: you do not have permission to delete this resume.",
+            )
+
+        student_profile = db.execute(
+            select(StudentProfile).where(StudentProfile.user_id == resume.student_id)
+        ).scalar_one_or_none()
+
+        # If deleting the active resume, reassign to next recent or None
+        if student_profile and student_profile.active_resume_id == resume.id:
+            next_resume = db.execute(
+                select(Resume)
+                .where(Resume.student_id == resume.student_id, Resume.id != resume.id)
+                .order_by(desc(Resume.created_at))
+            ).scalars().first()
+            student_profile.active_resume_id = next_resume.id if next_resume else None
+            student_profile.readiness_score = next_resume.ats_score if (next_resume and next_resume.ats_score) else 0
+
+        # Delete from Cloudinary if public_id exists
+        if resume.cloudinary_public_id and CloudinaryService.is_configured():
+            CloudinaryService.delete_asset(resume.cloudinary_public_id, resource_type="raw", delivery_type="authenticated")
+
+        db.delete(resume)
+        db.commit()
+        return True

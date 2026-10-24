@@ -24,6 +24,8 @@ class ResumeRead(ResumeBase):
     experience_summary: Optional[str] = None
     is_active_resume: bool = False
     created_at: datetime
+    cloudinary_public_id: Optional[str] = None
+    cloudinary_url: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -31,3 +33,9 @@ class ResumeRead(ResumeBase):
 class ResumeUploadResponse(BaseModel):
     message: str
     resume: ResumeRead
+
+
+class ResumeDownloadResponse(BaseModel):
+    download_url: str
+    file_name: str
+    expires_in_seconds: int = 300

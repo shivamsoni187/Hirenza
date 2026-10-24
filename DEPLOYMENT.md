@@ -49,7 +49,7 @@ This guide provides end-to-end instructions for deploying **Hirenza** to [Vercel
    ```bash
    alembic upgrade head
    ```
-   *Current migration head is `f73a11b02891`.*
+   *Current migration head is `a8d7e6f54321` (`add_cloudinary_fields_to_resumes_and_job_drives`).*
 
 ---
 
@@ -86,6 +86,9 @@ This guide provides end-to-end instructions for deploying **Hirenza** to [Vercel
 | `SMTP_FROM_EMAIL` | Production | `Hirenza Security <noreply@yourdomain.edu>` | No |
 | `SMTP_USE_TLS` | Production | `True` | No |
 | `GOOGLE_CLIENT_ID` | Production | Google Cloud OAuth Client ID | No |
+| `CLOUDINARY_CLOUD_NAME` | Production | Cloudinary cloud name for media asset storage | No |
+| `CLOUDINARY_API_KEY` | Production | Cloudinary API key | No |
+| `CLOUDINARY_API_SECRET` | Production | Cloudinary API secret (required for signed resume URLs) | **YES** |
 
 5. Click **Deploy**.
 6. When deployment finishes, note the assigned deployment URL:
@@ -178,8 +181,9 @@ Test the following user flows on the deployed frontend:
 - [ ] **Student Registration**: Register with admission number `2024BTCS001`. Confirm redirect to dashboard.
 - [ ] **Malformed Admission Rejection**: Attempt registering with `INVALID123`. Verify rejection with HTTP 422.
 - [ ] **Email & Password Login**: Log in with student credentials. Verify JWT token stored and session activated.
-- [ ] **Resume Upload & Parsing**: Upload a sample PDF resume (<5MB). Confirm extracted skills, ATS score, and education appear.
-- [ ] **Placement Drives**: View campus recruitment drives.
+- [ ] **Resume Upload & Parsing**: Upload a sample PDF resume (<5MB). Confirm Cloudinary upload, extracted skills, ATS score, and education appear.
+- [ ] **Resume Version History**: View resume history table in student dashboard. Verify active indicator, secure download URL generation, and active resume toggling.
+- [ ] **Placement Drives & Company Logo**: Post or edit a campus recruitment drive with a custom company logo (<2MB). Confirm Cloudinary image preview and thumbnail display across table and grid views.
 - [ ] **Job Application**: Apply to a drive. Verify application state updates and notifications trigger.
 - [ ] **Skill Gap Analysis**: View the gap diagnostics matrix and recommended actions.
 - [ ] **Learning Roadmap**: Toggle topic checkboxes on `/roadmap`. Confirm progress updates and persists on reload.

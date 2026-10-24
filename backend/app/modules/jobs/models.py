@@ -68,6 +68,11 @@ class JobDrive(Base):
         String(512),
         nullable=True,
     )
+    company_logo_public_id: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
     location: Mapped[str] = mapped_column(
         String(200),
         nullable=False,
