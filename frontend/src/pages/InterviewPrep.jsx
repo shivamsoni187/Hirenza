@@ -20,7 +20,6 @@ import {
   FileText,
 } from "lucide-react";
 import Button from "../components/Button";
-import { mockInterviewQuestions } from "../data/mockData";
 import { api, isPlacementRole } from "../services/api";
 
 // Question-specific heuristic evaluation rubrics
@@ -101,12 +100,12 @@ const DEFAULT_RUBRIC = {
 export function InterviewPrep() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedDifficulty, setSelectedDifficulty] = useState("All");
-  const [expandedQuestion, setExpandedQuestion] = useState("q_1");
-  const [revealedAnswers, setRevealedAnswers] = useState({ q_1: true });
+  const [expandedQuestion, setExpandedQuestion] = useState(null);
+  const [revealedAnswers, setRevealedAnswers] = useState({});
   const [activePracticeId, setActivePracticeId] = useState(null);
   
   // Dynamic questions loaded from database API
-  const [questions, setQuestions] = useState(mockInterviewQuestions);
+  const [questions, setQuestions] = useState([]);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
 
   // Per-question state storage so user drafts and evaluations persist across interactions
@@ -121,24 +120,56 @@ export function InterviewPrep() {
 
   const currentRole = api.auth.getRole() || "student";
 
-  // Load questions from backend database API on category change
+  // Load questions and saved attempts from backend database API on category change
   useEffect(() => {
     let isMounted = true;
-    async function loadQuestions() {
+    async function loadData() {
       setIsLoadingQuestions(true);
       try {
         const cat = selectedCategory === "All" ? "all" : selectedCategory;
-        const liveQuestions = await api.interviews.getQuestions(cat);
-        if (isMounted && liveQuestions && Array.isArray(liveQuestions) && liveQuestions.length > 0) {
-          setQuestions(liveQuestions);
+        const [liveQuestions, myAttempts] = await Promise.all([
+          api.interviews.getQuestions(cat).catch(() => []),
+          api.auth.isAuthenticated() ? api.interviews.getMyAttempts().catch(() => []) : Promise.resolve([]),
+        ]);
+        if (isMounted) {
+          if (Array.isArray(liveQuestions)) {
+            setQuestions(liveQuestions);
+            if (liveQuestions.length > 0) {
+              setExpandedQuestion((prev) => prev || liveQuestions[0].id);
+            }
+          }
+          if (Array.isArray(myAttempts) && myAttempts.length > 0) {
+            const answersMap = {};
+            const evalsMap = {};
+            const practicedMap = {};
+            for (const att of myAttempts) {
+              const qId = String(att.question_id);
+              if (!answersMap[qId]) {
+                answersMap[qId] = att.submitted_answer || "";
+                practicedMap[qId] = true;
+                const score = att.score ?? 75;
+                evalsMap[qId] = {
+                  rawScore: score,
+                  scoreDisplay: `${score} / 100`,
+                  verdict: att.strengths_feedback || "Previously recorded evaluation from database.",
+                  strengths: att.strengths_feedback ? [att.strengths_feedback] : ["Answer submitted and persisted."],
+                  improvements: att.improvements_feedback ? [att.improvements_feedback] : [],
+                  evaluatedAt: att.created_at ? new Date(att.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Saved",
+                };
+              }
+            }
+            setUserAnswers((prev) => ({ ...answersMap, ...prev }));
+            setEvaluations((prev) => ({ ...evalsMap, ...prev }));
+            setPracticedQuestions((prev) => ({ ...practicedMap, ...prev }));
+          }
         }
       } catch (err) {
-        console.warn("Falling back to curated mock interview questions:", err);
+        console.warn("Error loading interview questions from database:", err);
       } finally {
         if (isMounted) setIsLoadingQuestions(false);
       }
     }
-    loadQuestions();
+    loadData();
     return () => {
       isMounted = false;
     };
@@ -525,7 +556,16 @@ export function InterviewPrep() {
 
         {/* Questions Accordion with Dividers */}
         <div className="divide-y divide-[#E2E8F0]">
-          {filteredQuestions.map((q) => {
+          {filteredQuestions.length === 0 ? (
+            <div className="p-12 text-center space-y-3">
+              <HelpCircle className="w-10 h-10 text-[#011940] mx-auto opacity-60" />
+              <h4 className="text-base font-bold text-[#181818]">No Practice Questions Found</h4>
+              <p className="text-xs text-[#64748B] max-w-sm mx-auto">
+                No interview questions match the selected category & difficulty filters.
+              </p>
+            </div>
+          ) : (
+            filteredQuestions.map((q) => {
             const isExpanded = expandedQuestion === q.id;
             const isAnswerRevealed = Boolean(revealedAnswers[q.id]);
             const isPracticing = activePracticeId === q.id;
@@ -816,7 +856,7 @@ export function InterviewPrep() {
                 )}
               </div>
             );
-          })}
+          }))}
         </div>
       </div>
 
