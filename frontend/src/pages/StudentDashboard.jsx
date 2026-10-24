@@ -15,13 +15,15 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { api } from "../services/api";
-import { mockJobs, mockSkillGap } from "../data/mockData";
 import Button from "../components/Button";
 
 export function StudentDashboard() {
   const cachedUser = api.auth.getCurrentUser() || {};
   const [profile, setProfile] = useState(cachedUser);
-  const [jobs, setJobs] = useState(mockJobs.slice(0, 3));
+  const [jobs, setJobs] = useState([]);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [skillGap, setSkillGap] = useState(null);
+  const [skillGapLoading, setSkillGapLoading] = useState(true);
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [applyingJobId, setApplyingJobId] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -29,14 +31,17 @@ export function StudentDashboard() {
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
+      setJobsLoading(true);
+      setSkillGapLoading(true);
       try {
-        const [liveJobs, myApps, liveProfile] = await Promise.all([
-          api.jobs.getAll(),
-          api.applications.getMyApplications(),
-          api.students.getProfile(),
+        const [liveJobs, myApps, liveProfile, liveSkillGap] = await Promise.all([
+          api.jobs.getAll().catch(() => []),
+          api.applications.getMyApplications().catch(() => []),
+          api.students.getProfile().catch(() => null),
+          api.students.getSkillGap().catch(() => null),
         ]);
         if (isMounted) {
-          if (Array.isArray(liveJobs) && liveJobs.length > 0) {
+          if (Array.isArray(liveJobs)) {
             setJobs(liveJobs.slice(0, 4));
           }
           if (Array.isArray(myApps)) {
@@ -52,9 +57,17 @@ export function StudentDashboard() {
               department: liveProfile.department || prev.department,
             }));
           }
+          if (liveSkillGap) {
+            setSkillGap(liveSkillGap);
+          }
         }
       } catch (err) {
         console.warn("Could not load live student dashboard data:", err);
+      } finally {
+        if (isMounted) {
+          setJobsLoading(false);
+          setSkillGapLoading(false);
+        }
       }
     }
     loadData();
@@ -233,63 +246,84 @@ export function StudentDashboard() {
           )}
 
           <div className="space-y-3">
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-4">
-                  <img
-                    src={job.logo || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80"}
-                    alt={job.company}
-                    className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0]"
-                  />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40 font-bold">
-                        {job.matchScore || 90}% Match
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#64748B] mt-0.5">
-                      {job.company} • {job.location} • <span className="text-[#011940] font-bold">{job.salary}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {(job.skillsRequired || []).slice(0, 4).map((skill, i) => (
-                        <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-[#F5F7FB] border border-[#E2E8F0] text-[#181818] font-medium">
-                          {skill}
-                        </span>
-                      ))}
+            {jobsLoading ? (
+              <div className="p-8 rounded-2xl bg-white border border-[#E2E8F0] text-center space-y-2">
+                <RefreshCw className="w-6 h-6 text-[#011940] animate-spin mx-auto" />
+                <p className="text-xs text-[#64748B]">Loading campus placement drives...</p>
+              </div>
+            ) : jobs.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white border border-[#E2E8F0] text-center space-y-2">
+                <Briefcase className="w-8 h-8 text-[#64748B] mx-auto opacity-70" />
+                <p className="text-sm font-semibold text-[#181818]">No campus placement drives posted yet.</p>
+                <p className="text-xs text-[#64748B]">Eligible recruitment drives posted by the placement cell will appear here.</p>
+              </div>
+            ) : (
+              jobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm hover:border-[#CBD5E1] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-4">
+                    {job.logo ? (
+                      <img
+                        src={job.logo}
+                        alt={job.company}
+                        className="w-12 h-12 rounded-xl object-cover ring-1 ring-[#E2E8F0]"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-[#F5F7FB] border border-[#E2E8F0] flex items-center justify-center font-bold text-[#011940] text-base shrink-0">
+                        {job.company ? job.company.charAt(0).toUpperCase() : "C"}
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-bold text-[#181818]">{job.title}</h4>
+                        {job.matchScore ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FBB72E]/20 text-[#181818] border border-[#FBB72E]/40 font-bold">
+                            {job.matchScore}% Match
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-[#64748B] mt-0.5">
+                        {job.company} • {job.location} • <span className="text-[#011940] font-bold">{job.salary}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {(job.skillsRequired || []).slice(0, 4).map((skill, i) => (
+                          <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-[#F5F7FB] border border-[#E2E8F0] text-[#181818] font-medium">
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
-                  {appliedJobIds.has(job.id) ? (
-                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Applied
-                    </div>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={applyingJobId === job.id ? RefreshCw : Send}
-                      disabled={applyingJobId === job.id}
-                      onClick={() => handleApply(job)}
-                      className={applyingJobId === job.id ? "opacity-75" : ""}
-                    >
-                      {applyingJobId === job.id ? "Submitting..." : "Apply"}
-                    </Button>
-                  )}
-                  <Link to={`/student/match-results?job=${job.id}`}>
-                    <Button variant="primary" size="sm" icon={Target}>
-                      Match Report
-                    </Button>
-                  </Link>
+                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
+                    {appliedJobIds.has(job.id) ? (
+                      <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Applied
+                      </div>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={applyingJobId === job.id ? RefreshCw : Send}
+                        disabled={applyingJobId === job.id}
+                        onClick={() => handleApply(job)}
+                        className={applyingJobId === job.id ? "opacity-75" : ""}
+                      >
+                        {applyingJobId === job.id ? "Submitting..." : "Apply"}
+                      </Button>
+                    )}
+                    <Link to={`/student/match-results?job=${job.id}`}>
+                      <Button variant="primary" size="sm" icon={Target}>
+                        Match Report
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -305,40 +339,64 @@ export function StudentDashboard() {
             </Link>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-5">
-            <div>
-              <p className="text-xs font-semibold text-[#64748B]">Target Role Benchmark</p>
-              <p className="text-sm font-bold text-[#181818] mt-0.5">{mockSkillGap.targetRole}</p>
+          {skillGapLoading ? (
+            <div className="p-6 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm text-center space-y-2">
+              <RefreshCw className="w-5 h-5 text-[#011940] animate-spin mx-auto" />
+              <p className="text-xs text-[#64748B]">Calculating skill diagnostics...</p>
             </div>
+          ) : skillGap && (skillGap.gap_skills?.length > 0 || skillGap.gapSkills?.length > 0) ? (
+            <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-5">
+              <div>
+                <p className="text-xs font-semibold text-[#64748B]">Target Role Benchmark</p>
+                <p className="text-sm font-bold text-[#181818] mt-0.5">{skillGap.target_role || skillGap.targetRole || profile.targetRole || "Campus Benchmark"}</p>
+              </div>
 
-            <div className="space-y-3">
-              <p className="text-xs font-bold text-[#011940] uppercase tracking-wider text-[10px]">
-                High Priority Bridge Skills
-              </p>
-              {mockSkillGap.gapSkills.slice(0, 3).map((gap, idx) => (
-                <div key={idx} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-[#181818] font-semibold">{gap.name}</span>
-                    <span className="text-[#011940] font-bold">{gap.impact}</span>
+              <div className="space-y-3">
+                <p className="text-xs font-bold text-[#011940] uppercase tracking-wider text-[10px]">
+                  High Priority Bridge Skills
+                </p>
+                {(skillGap.gap_skills || skillGap.gapSkills || []).slice(0, 3).map((gap, idx) => (
+                  <div key={idx} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-[#181818] font-semibold">{gap.name}</span>
+                      <span className="text-[#011940] font-bold">{gap.impact}</span>
+                    </div>
+                    <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
+                      <div
+                        className="bg-[#FBB72E] h-2 rounded-full"
+                        style={{ width: `${gap.current || 40}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="w-full bg-[#F5F7FB] border border-[#E2E8F0] rounded-full h-2 overflow-hidden">
-                    <div
-                      className="bg-[#FBB72E] h-2 rounded-full"
-                      style={{ width: `${gap.current}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
 
-            <div className="pt-2 border-t border-[#E2E8F0]">
-              <Link to="/student/roadmap">
-                <Button variant="secondary" size="sm" fullWidth icon={MapPin}>
-                  Jump to Learning Roadmap
-                </Button>
-              </Link>
+              <div className="pt-2 border-t border-[#E2E8F0]">
+                <Link to="/student/roadmap">
+                  <Button variant="secondary" size="sm" fullWidth icon={MapPin}>
+                    Jump to Learning Roadmap
+                  </Button>
+                </Link>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm space-y-4 text-center">
+              <Compass className="w-8 h-8 text-[#011940] mx-auto opacity-70" />
+              <div>
+                <p className="text-xs font-semibold text-[#64748B]">Skill Gap Diagnostics</p>
+                <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                  Upload an active resume to view real-time skill gaps and benchmark against recruitment drives.
+                </p>
+              </div>
+              <div className="pt-2">
+                <Link to="/student/resume-upload" className="block">
+                  <Button variant="secondary" size="sm" fullWidth icon={FileText}>
+                    Upload Resume
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
 
       </div>

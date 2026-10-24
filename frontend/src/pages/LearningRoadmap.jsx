@@ -11,11 +11,10 @@ import {
   Loader2,
 } from "lucide-react";
 import { api } from "../services/api";
-import { mockRoadmap } from "../data/mockData";
 
 export function LearningRoadmap() {
-  const [phases, setPhases] = useState(mockRoadmap);
-  const [expandedPhase, setExpandedPhase] = useState("phase_1");
+  const [phases, setPhases] = useState([]);
+  const [expandedPhase, setExpandedPhase] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,12 +23,17 @@ export function LearningRoadmap() {
       try {
         setIsLoading(true);
         const data = await api.students.getRoadmap();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setPhases(data);
-          setExpandedPhase(data[0].id);
+        if (isMounted) {
+          if (Array.isArray(data) && data.length > 0) {
+            setPhases(data);
+            setExpandedPhase(data[0].id);
+          } else {
+            setPhases([]);
+          }
         }
       } catch (err) {
-        console.warn("Could not load backend roadmap, using fallback:", err);
+        console.warn("Could not load backend roadmap:", err);
+        if (isMounted) setPhases([]);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -131,11 +135,18 @@ export function LearningRoadmap() {
         </div>
       </div>
 
-      {/* Timeline Phases */}
       {isLoading ? (
         <div className="p-12 text-center bg-white rounded-3xl border border-[#E2E8F0] shadow-sm flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-8 h-8 text-[#011940] animate-spin" />
           <p className="text-sm text-[#64748B]">Loading your personalized learning roadmap...</p>
+        </div>
+      ) : phases.length === 0 ? (
+        <div className="p-12 text-center bg-white rounded-3xl border border-[#E2E8F0] shadow-sm space-y-3">
+          <MapPin className="w-10 h-10 text-[#011940] mx-auto opacity-70" />
+          <h3 className="text-base font-bold text-[#181818]">No Curriculum Roadmap Available</h3>
+          <p className="text-xs text-[#64748B] max-w-md mx-auto">
+            Learning roadmap phases will be populated once the placement curriculum or training milestones are configured.
+          </p>
         </div>
       ) : (
         <div className="space-y-4">

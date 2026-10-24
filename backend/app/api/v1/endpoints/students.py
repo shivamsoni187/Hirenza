@@ -21,32 +21,41 @@ router = APIRouter()
 
 @router.get("/me")
 def get_current_student_profile(
-    student: Optional[StudentProfile] = Depends(get_optional_current_student),
+    current_user: User = Depends(require_student),
     db: Session = Depends(get_db),
 ):
-    """Retrieve current student profile information."""
-    if not student:
-        student = db.query(StudentProfile).first()
+    """Retrieve authenticated student profile information."""
+    student = db.execute(
+        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+    ).scalar_one_or_none()
 
-    if student and student.user:
-        return {
-            "id": str(student.user.id),
-            "name": student.full_name,
-            "email": student.user.email,
-            "department": student.department or "Computer Science & Engineering",
-            "cgpa": float(student.cgpa) if student.cgpa else 8.92,
-            "readinessScore": student.readiness_score or 88,
-            "targetRole": student.target_role or "Full Stack AI Engineer",
-        }
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student profile not found for authenticated user",
+        )
+
+    readiness = student.readiness_score
+    if readiness is None and current_user.id:
+        try:
+            readiness_data = StudentProgressService.calculate_readiness_score(db, current_user.id)
+            readiness = readiness_data.get("readiness_score", 0)
+        except Exception:
+            readiness = 0
 
     return {
-        "id": "usr_101",
-        "name": "Aarav Sharma",
-        "email": "aarav.sharma@placera.edu",
-        "department": "Computer Science & Engineering",
-        "cgpa": 8.92,
-        "readinessScore": 88,
-        "targetRole": "Full Stack AI Engineer",
+        "id": str(current_user.id),
+        "name": student.full_name or (current_user.email.split("@")[0] if current_user.email else "Student"),
+        "email": current_user.email,
+        "college": student.college or "",
+        "department": student.department or "",
+        "graduationYear": student.graduation_year,
+        "cgpa": float(student.cgpa) if student.cgpa is not None else None,
+        "readinessScore": readiness if readiness is not None else 0,
+        "targetRole": student.target_role or "",
+        "admission_number": student.admission_number,
+        "active_resume_id": str(student.active_resume_id) if student.active_resume_id else None,
+        "resume_uploaded": bool(student.active_resume_id),
     }
 
 
@@ -134,11 +143,17 @@ def get_skill_gap(
 
     total_skills = len(job_skills)
 
+    matching_skills = []
     missing_skills = []
     matching_count = 0
     for s in job_skills:
         if re.sub(r"\s+", " ", s.strip()).lower() in resume_skills_lower:
             matching_count += 1
+            matching_skills.append({
+                "name": s,
+                "status": "Verified",
+                "proficiency": 90,
+            })
         else:
             missing_skills.append(s)
 
@@ -166,6 +181,9 @@ def get_skill_gap(
         "overallMatchScore": round(match_score),
         "gap_skills": gap_skills,
         "gapSkills": gap_skills,
+        "matching_skills": matching_skills,
+        "matchingSkills": matching_skills,
+        "strongSkills": matching_skills,
     }
 
 

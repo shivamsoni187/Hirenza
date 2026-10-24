@@ -1,15 +1,3 @@
-import {
-  mockCurrentUser,
-  mockOfficerUser,
-  mockJobs,
-  mockCandidates,
-  mockSkillGap,
-  mockRoadmap,
-  mockInterviewQuestions,
-  mockPlacementStats,
-  mockMatchReport,
-} from '../data/mockData.js';
-
 function resolveApiBaseUrl() {
   const envUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || '';
   if (!envUrl) {
@@ -23,9 +11,6 @@ function resolveApiBaseUrl() {
 }
 
 const API_BASE_URL = resolveApiBaseUrl();
-
-// Helper for standardized async simulation
-const simulateDelay = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function getAuthToken() {
   if (typeof localStorage === 'undefined') return null;
@@ -73,7 +58,7 @@ export function clearAuthSession() {
   }
 }
 
-// Generic fetch wrapper with fallback to mock data
+// Generic fetch wrapper
 async function request(endpoint, options = {}) {
   try {
     const token = getAuthToken();
@@ -108,7 +93,7 @@ async function request(endpoint, options = {}) {
     if (options.throwOnError) {
       throw error;
     }
-    console.warn(`Backend endpoint ${endpoint} unavailable, falling back to mock fixtures. (${error.message})`);
+    console.warn(`Backend endpoint ${endpoint} error: ${error.message}`);
     return null;
   }
 }
@@ -388,9 +373,7 @@ export const api = {
           // ignore json parse error
         }
       }
-      return isPlacementRole(role)
-        ? { ...mockOfficerUser, role: 'placement_officer' }
-        : { ...mockCurrentUser, role: 'student' };
+      return null;
     },
 
     getRole() {
@@ -410,10 +393,7 @@ export const api = {
   // Student services
   students: {
     async getProfile() {
-      const live = await request('/students/me');
-      if (live) return live;
-      await simulateDelay(250);
-      return mockCurrentUser;
+      return await request('/students/me', { throwOnError: true });
     },
 
     async uploadResume(file) {
@@ -485,45 +465,39 @@ export const api = {
     },
 
     async getSkillGap(roleTarget) {
-      const live = await request(`/students/skill-gap?target=${encodeURIComponent(roleTarget || '')}`);
-      if (live) return live;
-      await simulateDelay(350);
-      return mockSkillGap;
+      const qs = roleTarget ? `?target=${encodeURIComponent(roleTarget)}` : '';
+      return await request(`/students/skill-gap${qs}`, { throwOnError: true });
     },
 
     async getRoadmap() {
-      try {
-        const live = await request('/student-progress/roadmap');
-        if (live && Array.isArray(live) && live.length > 0) {
-          return live.map((phase) => {
-            const topics = (phase.topics || []).map((t) => ({
-              id: t.id,
-              title: t.title,
-              completed: Boolean(t.is_completed ?? t.completed),
-            }));
-            const completedCount = topics.filter((t) => t.completed).length;
-            const progress =
-              phase.completion_percentage !== undefined
-                ? Math.round(phase.completion_percentage)
-                : topics.length > 0
-                ? Math.round((completedCount / topics.length) * 100)
-                : 0;
-            return {
-              id: phase.id,
-              phaseNumber: phase.phase_number ?? phase.phaseNumber ?? 1,
-              title: phase.title,
-              duration: phase.duration,
-              description: phase.description,
-              progress,
-              status: progress === 100 ? "Completed" : progress > 0 ? "In Progress" : "Upcoming",
-              topics,
-            };
-          });
-        }
-      } catch (err) {
-        console.warn("Failed to fetch live roadmap from backend, falling back to mock:", err);
+      const live = await request('/student-progress/roadmap', { throwOnError: true });
+      if (live && Array.isArray(live)) {
+        return live.map((phase) => {
+          const topics = (phase.topics || []).map((t) => ({
+            id: t.id,
+            title: t.title,
+            completed: Boolean(t.is_completed ?? t.completed),
+          }));
+          const completedCount = topics.filter((t) => t.completed).length;
+          const progress =
+            phase.completion_percentage !== undefined
+              ? Math.round(phase.completion_percentage)
+              : topics.length > 0
+              ? Math.round((completedCount / topics.length) * 100)
+              : 0;
+          return {
+            id: phase.id,
+            phaseNumber: phase.phase_number ?? phase.phaseNumber ?? 1,
+            title: phase.title,
+            duration: phase.duration,
+            description: phase.description,
+            progress,
+            status: progress === 100 ? "Completed" : progress > 0 ? "In Progress" : "Upcoming",
+            topics,
+          };
+        });
       }
-      return mockRoadmap;
+      return [];
     },
 
     async toggleTopicProgress(topicId, isCompleted) {
@@ -558,18 +532,17 @@ export const api = {
           shortlistedCount: j.shortlistedCount ?? Math.floor((j.applicants_count || 0) * 0.3),
           minCgpa: j.min_cgpa ?? 7.0,
           type: j.employment_type || j.type || 'Full-Time',
-          logo: j.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+          logo: j.company_logo_url || null,
         }));
       }
       if (options.throwOnError) {
         throw new Error('Failed to load campus placement drives');
       }
-      await simulateDelay(300);
-      return mockJobs;
+      return [];
     },
 
     async getById(id) {
-      const live = await request(`/jobs/${id}`);
+      const live = await request(`/jobs/${id}`, { throwOnError: true });
       if (live && live.id) {
         return {
           ...live,
@@ -578,11 +551,10 @@ export const api = {
           applicantsCount: live.applicants_count ?? live.applicants ?? 0,
           minCgpa: live.min_cgpa ?? 7.0,
           type: live.employment_type || live.type || 'Full-Time',
-          logo: live.company_logo_url || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&auto=format&fit=crop&q=80",
+          logo: live.company_logo_url || null,
         };
       }
-      await simulateDelay(200);
-      return mockJobs.find((j) => j.id === id) || mockJobs[0];
+      throw new Error(`Campus placement drive not found for ID: ${id}`);
     },
 
     async uploadLogo(file, oldPublicId = null) {
@@ -828,15 +800,7 @@ export const api = {
   candidates: {
     async getRankings(jobId = null, options = {}) {
       const query = (jobId && jobId !== 'all') ? `?job_id=${encodeURIComponent(jobId)}` : '';
-      try {
-        return await request(`/candidates/rankings${query}`, { throwOnError: true, ...options });
-      } catch (err) {
-        if (options.useFallback) {
-          await simulateDelay(300);
-          return mockCandidates;
-        }
-        throw err;
-      }
+      return await request(`/candidates/rankings${query}`, { throwOnError: true, ...options });
     },
 
     async updateStatus(applicationId, newStatus, officerNotes = null) {
@@ -872,12 +836,12 @@ export const api = {
     },
   },
 
-  // Matching & AI Analysis
+  // Matching & Evaluation
   matching: {
-    async getMatchReport(jobId = 'job_01', candidateId = null, options = {}) {
+    async getMatchReport(jobId, candidateId = null, options = {}) {
       const opts = (candidateId && typeof candidateId === 'object') ? candidateId : options;
       const url = `/matching/report/${jobId}`;
-      const live = await request(url, opts);
+      const live = await request(url, { throwOnError: true, ...opts });
       if (live) {
         return {
           id: live.id,
@@ -904,82 +868,22 @@ export const api = {
           rawReport: live,
         };
       }
-      if (opts.throwOnError) {
-        throw new Error('Failed to load match report');
-      }
-      await simulateDelay(350);
-
-      const job = mockJobs.find((j) => j.id === jobId) || mockJobs[0];
-
-      if (job.id === 'job_02') {
-        return {
-          jobId: job.id,
-          jobTitle: job.title,
-          company: job.company,
-          candidateName: mockCurrentUser.name,
-          matchScore: job.matchScore || 89,
-          breakdown: {
-            skillsMatch: 86,
-            experienceFit: 88,
-            educationCgpa: 94,
-            cultureAlignment: 90,
-          },
-          matchingKeywords: [
-            'Python', 'FastAPI', 'REST APIs', 'PostgreSQL', 'Git', 'Data Structures', 'Docker'
-          ],
-          missingKeywords: [
-            'PyTorch', 'LangChain', 'Vector DBs (Chroma/Pinecone)', 'Transformers'
-          ],
-          aiAnalysis: `${mockCurrentUser.name} demonstrates a robust engineering foundation (89% match) with strong Python and FastAPI microservices experience. Upskilling in deep learning pipelines (PyTorch) and vector indexing (Chroma/Pinecone) will elevate candidate readiness to top-tier percentile for NeuralMatrix Labs.`,
-        };
-      }
-
-      if (job.id === 'job_03') {
-        return {
-          jobId: job.id,
-          jobTitle: job.title,
-          company: job.company,
-          candidateName: mockCurrentUser.name,
-          matchScore: job.matchScore || 91,
-          breakdown: {
-            skillsMatch: 92,
-            experienceFit: 90,
-            educationCgpa: 94,
-            cultureAlignment: 89,
-          },
-          matchingKeywords: [
-            'React', 'JavaScript', 'PostgreSQL', 'Git', 'REST APIs', 'Tailwind CSS'
-          ],
-          missingKeywords: [
-            'TypeScript', 'Node.js', 'Redis Caching', 'AWS Cloud'
-          ],
-          aiAnalysis: `High immediate compatibility (91% match) for PulsePay Financial's growth team. Candidate showcases proven frontend architecture with modern React. Minor ramp-up in Redis distributed caching and AWS deployment pipelines will ensure rapid time-to-productivity in sprint cycles.`,
-        };
-      }
-
-      return {
-        ...mockMatchReport,
-        jobId: job.id,
-        jobTitle: job.title,
-        company: job.company,
-        candidateName: mockCurrentUser.name,
-      };
+      throw new Error(`Failed to load match report for job drive: ${jobId}`);
     },
   },
 
   // Interview preparation
   interviews: {
     async getQuestions(category = 'all') {
-      const live = await request(`/interviews/questions?category=${category}`);
-      if (live) return live;
-      await simulateDelay(300);
-      if (category === 'all') return mockInterviewQuestions;
-      return mockInterviewQuestions.filter((q) => q.category.toLowerCase().includes(category.toLowerCase()));
+      const qs = category && category !== 'all' ? `?category=${encodeURIComponent(category)}` : '';
+      const live = await request(`/interviews/questions${qs}`, { throwOnError: true });
+      return Array.isArray(live) ? live : [];
     },
 
     async recordAttempt({ questionId, studentAnswer, score, feedback }) {
-      const live = await request('/interviews/attempts', {
+      return await request('/interviews/attempts', {
         method: 'POST',
+        throwOnError: true,
         body: JSON.stringify({
           question_id: questionId,
           student_answer: studentAnswer,
@@ -987,16 +891,11 @@ export const api = {
           feedback,
         }),
       });
-      if (live) return live;
-      await simulateDelay(300);
-      return {
-        id: `att_${Date.now()}`,
-        question_id: questionId,
-        student_id: 'usr_101',
-        student_answer: studentAnswer,
-        score,
-        feedback,
-      };
+    },
+
+    async getMyAttempts() {
+      const live = await request('/interviews/attempts/my', { throwOnError: true });
+      return Array.isArray(live) ? live : [];
     },
   },
 
@@ -1020,35 +919,12 @@ export const api = {
         query.set('department', params.department);
       }
       const qs = query.toString() ? `?${query.toString()}` : '';
-      try {
-        return await request(`/analytics/placement-stats${qs}`, { throwOnError: true, ...options });
-      } catch (err) {
-        if (options.useFallback) {
-          await simulateDelay(350);
-          return mockPlacementStats;
-        }
-        throw err;
-      }
+      return await request(`/analytics/placement-stats${qs}`, { throwOnError: true, ...options });
     },
 
     async getRecentActivity(options = {}) {
-      try {
-        return await request('/analytics/recent-activity', { throwOnError: true, ...options });
-      } catch (err) {
-        if (options.useFallback) {
-          await simulateDelay(300);
-          return mockCandidates.map((c) => ({
-            id: c.id,
-            name: c.name,
-            department: c.department,
-            targetJob: c.targetJob,
-            status: c.status,
-            appliedDate: c.appliedDate,
-            timestamp: new Date().toISOString(),
-          }));
-        }
-        throw err;
-      }
+      const live = await request('/analytics/recent-activity', { throwOnError: true, ...options });
+      return Array.isArray(live) ? live : [];
     },
   },
 

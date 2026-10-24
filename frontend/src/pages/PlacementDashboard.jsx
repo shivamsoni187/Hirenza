@@ -23,9 +23,6 @@ import {
 } from "lucide-react";
 import Button from "../components/Button";
 import { api } from "../services/api";
-import {
-  mockOfficerUser,
-} from "../data/mockData";
 
 export function PlacementDashboard() {
   const [stats, setStats] = useState(null);
@@ -43,7 +40,7 @@ export function PlacementDashboard() {
   const [cohortYear, setCohortYear] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("All");
 
-  const officer = api.auth.getCurrentUser() || mockOfficerUser;
+  const officer = api.auth.getCurrentUser() || { name: "Placement Officer", college: "Campus Placement Cell" };
 
   // Local filter states for interactive exploration
   const [jobFilter, setJobFilter] = useState("All");

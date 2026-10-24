@@ -338,6 +338,62 @@ class TestStudentSkillGap(unittest.TestCase):
         self.assertNotIn("FastAPI", gap_names)
         self.assertIn("PostgreSQL", gap_names)
 
+    def test_get_student_profile_unauthenticated(self):
+        """GET /api/v1/students/me without token returns 401 Unauthorized."""
+        response = self.client.get("/api/v1/students/me")
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_student_profile_placement_officer_forbidden(self):
+        """GET /api/v1/students/me with officer token returns 403 Forbidden."""
+        token = create_access_token(data={"sub": str(self.officer_user.id), "role": "placement_officer"})
+        response = self.client.get(
+            "/api/v1/students/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_get_student_profile_success(self):
+        """GET /api/v1/students/me with valid student token returns real persisted profile."""
+        user = User(
+            id=uuid.uuid4(),
+            email=f"profile_student_{uuid.uuid4().hex[:8]}@placera.edu",
+            hashed_password="hashed_pw_test",
+            role="student",
+            is_active=True,
+        )
+        self.db.add(user)
+        self.db.commit()
+
+        profile = StudentProfile(
+            user_id=user.id,
+            full_name="Persisted Student Real",
+            college="Real Institute of Tech",
+            department="Computer Science & Engineering",
+            graduation_year=2026,
+            admission_number="2026BTCS001",
+            cgpa=Decimal("9.15"),
+            target_role="Cloud Architect",
+            readiness_score=85,
+        )
+        self.db.add(profile)
+        self.db.commit()
+
+        token = create_access_token(data={"sub": str(user.id), "role": "student"})
+        response = self.client.get(
+            "/api/v1/students/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["id"], str(user.id))
+        self.assertEqual(data["name"], "Persisted Student Real")
+        self.assertEqual(data["email"], user.email)
+        self.assertEqual(data["department"], "Computer Science & Engineering")
+        self.assertEqual(data["cgpa"], 9.15)
+        self.assertEqual(data["targetRole"], "Cloud Architect")
+        self.assertEqual(data["admission_number"], "2026BTCS001")
+        self.assertEqual(data["readinessScore"], 85)
+
 
 if __name__ == "__main__":
     unittest.main()
